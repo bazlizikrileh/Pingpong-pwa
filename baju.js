@@ -91,13 +91,13 @@ function shell() {
   <section class="card" id="mine" hidden></section>
   <section class="card">
     <h2>💳 Bayaran</h2>
-    ${ACC ? `<div class="pay"${C.qr ? '' : ' style="grid-template-columns:1fr"'}>
+    ${ACC || C.qr ? `<div class="pay"${C.qr ? '' : ' style="grid-template-columns:1fr"'}>
       ${C.qr ? `<img id="qr" src="${C.qr}" alt="QR DuitNow">` : ''}
       <div>
         <div class="muted">${C.bank}</div>
         <div style="font-weight:600">${C.holder}</div>
-        <div class="acc">${ACC}</div>
-        <button class="btn sm" id="copyAcc" style="margin-top:6px">📋 Salin no. akaun</button>
+        ${ACC ? `<div class="acc">${ACC}</div>
+        <button class="btn sm" id="copyAcc" style="margin-top:6px">📋 Salin no. akaun</button>` : '<div class="muted" style="font-size:13px">Scan QR DuitNow untuk bayar</div>'}
       </div>
     </div>
     <p class="note">${C.qr ? 'Ketik QR untuk besarkan / simpan. ' : ''}Selepas bayar, tekan <b>📎 Muat naik resit</b> pada order anda (atau <b>💰 Saya dah bayar</b> dan hantar resit kepada ${C.organiser}). Status jadi ✅ selepas disahkan.</p>`
@@ -329,7 +329,7 @@ function buildMsg(kind, withLink = true) {
   if (kind === 'owe') {
     const l = orders.filter(o => o.status !== 'paid');
     return head + `\n⏳ *Belum disahkan bayaran (${l.length})*\n` + (l.length ? l.map((o, i) => `${i + 1}) ${bn(o)} – ${rm(price(o))} ${ICON[o.status]}`).join('\n') : 'Semua bayaran telah disahkan 🎉') +
-      (ACC ? `\n\n💳 ${C.bankShort} · ${C.holder}\n*${ACC}*` : '') + `\n📎 ${linkTxt('Muat naik resit dalam link')}\n\n💰 = resit diterima, menunggu semakan\n⏳ = belum bayar`;
+      (ACC || C.qr ? `\n\n💳 ${C.bankShort} · ${C.holder}${ACC ? `\n*${ACC}*` : '\n(scan QR DuitNow dalam link)'}` : '') + `\n📎 ${linkTxt('Muat naik resit dalam link')}\n\n💰 = resit diterima, menunggu semakan\n⏳ = belum bayar`;
   }
   return head + `\n👕 *Senarai order (${n} helai)*\n` + (n ? orders.map((o, i) => `${i + 1}) ${bn(o)} – ${shortDesc(o)} ${ICON[o.status]}`).join('\n') : 'Belum ada order') +
     `\n\n✅ Disahkan bayar: ${ok}/${n}\n📝 ${linkTxt('Order & bayar')}\n\n✅ = disahkan · 💰 = menunggu semakan · ⏳ = belum bayar`;
@@ -490,7 +490,7 @@ function renderDone(o) {
     <p class="muted" style="margin:0">Terima kasih, ${esc(o.name)} ${C.emoji}</p></div>
     <div class="total"><span>${esc(desc(o))}${o.print ? ' · ' + esc(o.print) : ''}</span><b>${rm(price(o))}</b></div>
     <p style="margin:12px 0 4px"><b>Langkah seterusnya:</b></p>
-    <p class="muted" style="margin:0">${o.rcpt ? '📎 Resit diterima — admin akan semak &amp; sahkan. Status jadi ✅ selepas disahkan.' : (ACC ? '1. Bayar ke ' + C.bankShort + ' <b>' + ACC + '</b>' + (C.qr ? ' atau scan QR di bawah' : '') + '.<br>2. Lampirkan resit dalam <b>Order saya</b>.' : 'Maklumat bayaran akan dikemas kini — semak semula link ini.')}<br>Tutup order &amp; bayaran: <b>${C.dTxt}</b>.</p>
+    <p class="muted" style="margin:0">${o.rcpt ? '📎 Resit diterima — admin akan semak &amp; sahkan. Status jadi ✅ selepas disahkan.' : (ACC || C.qr ? '1. ' + (ACC ? 'Bayar ke ' + C.bankShort + ' <b>' + ACC + '</b>' + (C.qr ? ' atau scan QR di bawah' : '') : 'Scan QR DuitNow ' + C.bankShort + ' di bawah') + '.<br>2. Lampirkan resit dalam <b>Order saya</b>.' : 'Maklumat bayaran akan dikemas kini — semak semula link ini.')}<br>Tutup order &amp; bayaran: <b>${C.dTxt}</b>.</p>
     <button class="btn main" id="dNotif">🔔 Beritahu saya bila bayaran disahkan</button>
     <button class="btn" id="dMore" style="width:100%;margin-top:8px">➕ Order baju lain</button>
     <p class="note">Tip: screenshot skrin ini sebagai rekod. Order anda juga tersimpan dalam <b>Order saya</b> pada telefon ini.</p>`;
