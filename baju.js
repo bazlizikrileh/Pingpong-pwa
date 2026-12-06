@@ -19,6 +19,7 @@ const C = Object.assign({
 const BASE = C.base, LONG = C.long;
 // Kolar: nama → caj tambahan (order lama tanpa kolar = Round neck)
 const COLLARS = C.collars;
+const ONE_COLLAR = COLLARS.length === 1;   // satu kolar sahaja → sorok pilihan kolar
 const collarOf = o => (COLLARS.some(c => c[0] === o.collar) ? o.collar : 'Round neck');
 const collarExtra = o => COLLARS.find(c => c[0] === collarOf(o))[1];
 // Saiz dewasa + saiz budak (disimpan K20 … K36)
@@ -65,8 +66,8 @@ function shell() {
     <p class="muted" style="margin-top:0">${C.fabric}</p>
     <table>
       <tr><td>Round neck, lengan pendek</td><td class="n"><b>${rm(BASE)}</b></td></tr>
-      <tr><th colspan="2">Kolar</th></tr>
-      ${COLLARS.slice(1).map(c => `<tr><td>${c[0]}</td><td class="n">+${rm(c[1])}</td></tr>`).join('')}
+      ${ONE_COLLAR ? '' : `<tr><th colspan="2">Kolar</th></tr>
+      ${COLLARS.slice(1).map(c => `<tr><td>${c[0]}</td><td class="n">+${rm(c[1])}</td></tr>`).join('')}`}
       <tr><th colspan="2">Lengan</th></tr>
       <tr><td>Lengan panjang</td><td class="n">+${rm(LONG)}</td></tr>
       <tr><th colspan="2">Big size</th></tr>
@@ -74,8 +75,9 @@ function shell() {
       <tr><td>6XL – 7XL</td><td class="n">+RM 7</td></tr>
       <tr><td>8XL – 10XL</td><td class="n">+RM 10</td></tr>
     </table>
-    <p class="note">Contoh: Polo button, lengan panjang, 6XL = ${BASE} + ${COLLARS[2][1]} + ${LONG} + 7 = <b>${rm(price({ collar: 'Polo button', sleeve: 'Panjang', size: '6XL' }))}</b></p>
-    <details style="margin-top:10px"><summary style="font-weight:600;cursor:pointer">👔 Rupa kolar</summary>
+    <p class="note">${ONE_COLLAR ? `Contoh: lengan panjang, 6XL = ${BASE} + ${LONG} + 7 = <b>${rm(price({ collar: COLLARS[0][0], sleeve: 'Panjang', size: '6XL' }))}</b>`
+      : `Contoh: Polo button, lengan panjang, 6XL = ${BASE} + ${COLLARS[2][1]} + ${LONG} + 7 = <b>${rm(price({ collar: 'Polo button', sleeve: 'Panjang', size: '6XL' }))}</b>`}</p>
+    <details style="margin-top:10px"${ONE_COLLAR ? ' hidden' : ''}><summary style="font-weight:600;cursor:pointer">👔 Rupa kolar</summary>
       <img src="baju/kolar.jpg" alt="Jenis kolar baju" style="width:100%;border-radius:12px;margin-top:8px">
       <p class="note">Pilihan yang ada: <b>Round neck</b>, <b>V neck</b>, <b>Polo</b> (button) dan <b>Premium Retro</b> (Polo V / Retro).</p>
     </details>
@@ -122,8 +124,8 @@ function renderForm(o = null) {
     <h2>📝 ${o ? 'Ubah order' : 'Order baju'}</h2>
     <label for="fName">Nama penuh / nama panggilan</label>
     <input id="fName" maxlength="50" autocomplete="name" value="${esc(v.name)}" placeholder="cth. Ahmad">
-    <label for="fCollar">Kolar</label>
-    <select id="fCollar">${COLLARS.map(([k, x]) => `<option value="${k}"${k === collarOf(v) ? ' selected' : ''}>${k}${x ? ` (+RM ${x})` : ''}</option>`).join('')}</select>
+    <label for="fCollar"${ONE_COLLAR ? ' hidden' : ''}>Kolar</label>
+    <select id="fCollar"${ONE_COLLAR ? ' hidden' : ''}>${COLLARS.map(([k, x]) => `<option value="${k}"${k === collarOf(v) ? ' selected' : ''}>${k}${x ? ` (+RM ${x})` : ''}</option>`).join('')}</select>
     <div class="row2"${C.printName ? '' : ' style="grid-template-columns:1fr"'}>
       <div><label for="fSize">Saiz</label><select id="fSize"><optgroup label="Dewasa">${ADULT.map(s => opt(s[0], s[0] + (extra(s[0]) ? ` (+RM ${extra(s[0])})` : ''))).join('')}</optgroup><optgroup label="Budak">${KIDS.map(s => opt(s[0], 'Budak ' + s[0].slice(1))).join('')}</optgroup></select></div>
       ${C.printName ? `<div><label for="fPrint">Nama atas baju</label><input id="fPrint" maxlength="20" value="${esc(v.print)}" placeholder="cth. AHMAD" style="text-transform:uppercase"></div>` : ''}
