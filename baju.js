@@ -13,7 +13,8 @@ const C = Object.assign({
   deadline: '2026-12-12T23:59:59+08:00', dTxt: '12/12/2026', dLong: 'Sabtu, 12 Dis 2026', wear: 'Pakai pada game Januari 2027',
   bank: 'AmBank Berhad', bankShort: 'AmBank', holder: 'AHMAD BAZLI BIN AHMAD ZIKRILEH', acc: '8881057822185', qr: 'baju/qr-duitnow.jpg',
   col: 'bajuOrders', rcol: 'bajuReceipts', acol: 'bajuAdmins', topic: 'baju', nlink: 'baju',
-  link: 'https://pingpongsantai-portal.pages.dev/baju.html?v=2', csv: 'order-baju-rimau.csv', organiser: 'Ahmad'
+  link: 'https://pingpongsantai-portal.pages.dev/baju.html?v=2', csv: 'order-baju-rimau.csv', organiser: 'Ahmad',
+  printName: true   // false = tiada ruangan "Nama atas baju"
 }, window.BAJU || {});
 const BASE = C.base, LONG = C.long;
 // Kolar: nama → caj tambahan (order lama tanpa kolar = Round neck)
@@ -123,9 +124,9 @@ function renderForm(o = null) {
     <input id="fName" maxlength="50" autocomplete="name" value="${esc(v.name)}" placeholder="cth. Ahmad">
     <label for="fCollar">Kolar</label>
     <select id="fCollar">${COLLARS.map(([k, x]) => `<option value="${k}"${k === collarOf(v) ? ' selected' : ''}>${k}${x ? ` (+RM ${x})` : ''}</option>`).join('')}</select>
-    <div class="row2">
+    <div class="row2"${C.printName ? '' : ' style="grid-template-columns:1fr"'}>
       <div><label for="fSize">Saiz</label><select id="fSize"><optgroup label="Dewasa">${ADULT.map(s => opt(s[0], s[0] + (extra(s[0]) ? ` (+RM ${extra(s[0])})` : ''))).join('')}</optgroup><optgroup label="Budak">${KIDS.map(s => opt(s[0], 'Budak ' + s[0].slice(1))).join('')}</optgroup></select></div>
-      <div><label for="fPrint">Nama atas baju</label><input id="fPrint" maxlength="20" value="${esc(v.print)}" placeholder="cth. AHMAD" style="text-transform:uppercase"></div>
+      ${C.printName ? `<div><label for="fPrint">Nama atas baju</label><input id="fPrint" maxlength="20" value="${esc(v.print)}" placeholder="cth. AHMAD" style="text-transform:uppercase"></div>` : ''}
     </div>
     <label>Lengan</label>
     <div class="seg"><button type="button" class="btn${v.sleeve === 'Pendek' ? ' on' : ''}" data-sl="Pendek">Pendek</button><button type="button" class="btn${v.sleeve === 'Panjang' ? ' on' : ''}" data-sl="Panjang">Panjang (+RM 5)</button></div>
@@ -144,7 +145,7 @@ function renderForm(o = null) {
   $('#fSize').onchange = upd; $('#fCollar').onchange = upd; upd();
   $('#fRcptBtn').onclick = () => $('#fRcpt').click();
   $('#fRcpt').onchange = () => { const f = $('#fRcpt').files[0]; $('#fRcptBtn').textContent = f ? `📎 ${f.name.length > 28 ? f.name.slice(0, 25) + '…' : f.name} ✓` : '📎 Lampirkan resit (gambar / screenshot / PDF)'; };
-  $('#fSave').onclick = () => save({ file: $('#fRcpt').files[0] || null, name: $('#fName').value, collar: $('#fCollar').value, size: $('#fSize').value, sleeve, print: $('#fPrint').value, note: $('#fNote').value });
+  $('#fSave').onclick = () => save({ file: $('#fRcpt').files[0] || null, name: $('#fName').value, collar: $('#fCollar').value, size: $('#fSize').value, sleeve, print: $('#fPrint') ? $('#fPrint').value : (v.print || ''), note: $('#fNote').value });
   if (o) $('#fCancel').onclick = () => { editing = ''; renderForm(); };
 }
 
@@ -256,7 +257,7 @@ function renderAdmin() {
   document.querySelectorAll('[data-msg]').forEach(b => (b.onclick = () => showMsg(b.dataset.msg)));
   $('#dlCsv').onclick = () => {
     const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const csv = ['No,Nama,Kolar,Saiz,Lengan,Nama atas baju,Harga (RM),Status,Catatan', ...orders.map((o, i) => [i + 1, q(o.name), q(collarOf(o)), q(sz(o.size)), o.sleeve, q(o.print), price(o), q(STATUS[o.status].slice(2).trim()), q(o.note)].join(','))].join('\n');
+    const csv = [`No,Nama,Kolar,Saiz,Lengan,${C.printName ? 'Nama atas baju,' : ''}Harga (RM),Status,Catatan`, ...orders.map((o, i) => [i + 1, q(o.name), q(collarOf(o)), q(sz(o.size)), o.sleeve, ...(C.printName ? [q(o.print)] : []), price(o), q(STATUS[o.status].slice(2).trim()), q(o.note)].join(','))].join('\n');
     const u = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: u, download: C.csv }).click();
     setTimeout(() => URL.revokeObjectURL(u), 1000);
