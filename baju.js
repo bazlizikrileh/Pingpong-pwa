@@ -1,11 +1,23 @@
-// Halaman tempahan baju rasmi KSAS Rimau — berasingan daripada app pingpong.
+// Halaman tempahan baju (KSAS Rimau, JKNJ, …) — berasingan daripada app pingpong.
+// Tetapan setiap halaman: window.BAJU dalam fail HTML (baju.html = Rimau / lalai, baju-jknj.html = JKNJ).
 // Data: Firestore koleksi bajuOrders/{id} — { uid, name, size, sleeve, print, note, status: unpaid|claimed|paid, at }
 // id = uid peranti (tanpa nama) atau uid_1 … uid_9 (satu telefon boleh order beberapa helai / untuk orang lain).
 import { firebaseConfig } from './firebase-config.js';
 
-const BASE = 45, LONG = 5;
+const C = Object.assign({
+  emoji: '🐯', title: 'Baju Rasmi KSAS Rimau', img: 'baju/jersi.jpg',
+  pills: ['Pakai: game Januari 2027'],
+  blurb: 'Hasil jualan menjadi dana group Rimau untuk jamuan &amp; hadiah game bulanan. Ringkasan kutipan &amp; perbelanjaan akan dikongsi dalam group.',
+  fabric: 'Kain eyelet 165 gsm · nama belakang baju ikut pilihan sendiri',
+  base: 45, long: 5, collars: [['Round neck', 0], ['V neck', 3], ['Polo button', 5], ['Polo V / Retro', 12]],
+  deadline: '2026-12-12T23:59:59+08:00', dTxt: '12/12/2026', dLong: 'Sabtu, 12 Dis 2026', wear: 'Pakai pada game Januari 2027',
+  bank: 'AmBank Berhad', bankShort: 'AmBank', holder: 'AHMAD BAZLI BIN AHMAD ZIKRILEH', acc: '8881057822185', qr: 'baju/qr-duitnow.jpg',
+  col: 'bajuOrders', rcol: 'bajuReceipts', acol: 'bajuAdmins', topic: 'baju', nlink: 'baju',
+  link: 'https://pingpongsantai-portal.pages.dev/baju.html?v=2', csv: 'order-baju-rimau.csv', organiser: 'Ahmad'
+}, window.BAJU || {});
+const BASE = C.base, LONG = C.long;
 // Kolar: nama → caj tambahan (order lama tanpa kolar = Round neck)
-const COLLARS = [['Round neck', 0], ['V neck', 3], ['Polo button', 5], ['Polo V / Retro', 12]];
+const COLLARS = C.collars;
 const collarOf = o => (COLLARS.some(c => c[0] === o.collar) ? o.collar : 'Round neck');
 const collarExtra = o => COLLARS.find(c => c[0] === collarOf(o))[1];
 // Saiz dewasa + saiz budak (disimpan K20 … K36)
@@ -17,10 +29,10 @@ const sz = s => (s && s[0] === 'K' ? 'Budak ' + s.slice(1) : s);
 const extra = s => (['4XL', '5XL'].includes(s) ? 5 : ['6XL', '7XL'].includes(s) ? 7 : ['8XL', '9XL', '10XL'].includes(s) ? 10 : 0);
 const price = o => BASE + collarExtra(o) + (o.sleeve === 'Panjang' ? LONG : 0) + extra(o.size);
 const desc = (o, sep = ' · ') => [collarOf(o), sz(o.size), o.sleeve].join(sep);
-const DEADLINE = Date.parse('2026-12-12T23:59:59+08:00');
-const ACC = '8881057822185';
+const DEADLINE = Date.parse(C.deadline);
+const ACC = C.acc;
 const OWNER_HASH = '775ee7a41c79e60559c753e4dd4a0f3db5737d1972d9d93934d4bc33ab5e13cb';
-const COL = 'bajuOrders';
+const COL = C.col;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,14 +54,14 @@ let F, auth, db, user = null, owner = false, orders = [], loaded = false, editin
 function shell() {
   $('#app').innerHTML = `
   <section class="card hero">
-    <img src="baju/jersi.jpg" alt="Contoh design jersi KSAS Rimau">
-    <h1>Order Baju Rasmi KSAS Rimau</h1>
-    <div>${isOpen() ? '<span class="pill">Order dibuka</span>' : '<span class="pill closed">Order ditutup</span>'}<span class="pill">Tutup 12/12/2026</span><span class="pill">Pakai: game Januari 2027</span></div>
-    <p class="muted">Hasil jualan menjadi dana group Rimau untuk jamuan &amp; hadiah game bulanan. Ringkasan kutipan &amp; perbelanjaan akan dikongsi dalam group.</p>
+    <img src="${C.img}" alt="Contoh design jersi ${esc(C.title)}" data-zoom="${C.img}" style="cursor:zoom-in">
+    <h1>Order ${C.title}</h1>
+    <div>${isOpen() ? '<span class="pill">Order dibuka</span>' : '<span class="pill closed">Order ditutup</span>'}<span class="pill">Tutup ${C.dTxt}</span>${C.pills.map(p => `<span class="pill">${p}</span>`).join('')}</div>
+    ${C.blurb ? `<p class="muted">${C.blurb}</p>` : ''}
   </section>
   <section class="card">
     <h2>👕 Butiran &amp; harga</h2>
-    <p class="muted" style="margin-top:0">Kain eyelet 165 gsm · nama belakang baju ikut pilihan sendiri</p>
+    <p class="muted" style="margin-top:0">${C.fabric}</p>
     <table>
       <tr><td>Round neck, lengan pendek</td><td class="n"><b>${rm(BASE)}</b></td></tr>
       <tr><th colspan="2">Kolar</th></tr>
@@ -61,7 +73,7 @@ function shell() {
       <tr><td>6XL – 7XL</td><td class="n">+RM 7</td></tr>
       <tr><td>8XL – 10XL</td><td class="n">+RM 10</td></tr>
     </table>
-    <p class="note">Contoh: Polo button, lengan panjang, 6XL = 45 + 5 + 5 + 7 = <b>RM 62</b></p>
+    <p class="note">Contoh: Polo button, lengan panjang, 6XL = ${BASE} + ${COLLARS[2][1]} + ${LONG} + 7 = <b>${rm(price({ collar: 'Polo button', sleeve: 'Panjang', size: '6XL' }))}</b></p>
     <details style="margin-top:10px"><summary style="font-weight:600;cursor:pointer">👔 Rupa kolar</summary>
       <img src="baju/kolar.jpg" alt="Jenis kolar baju" style="width:100%;border-radius:12px;margin-top:8px">
       <p class="note">Pilihan yang ada: <b>Round neck</b>, <b>V neck</b>, <b>Polo</b> (button) dan <b>Premium Retro</b> (Polo V / Retro).</p>
@@ -79,21 +91,22 @@ function shell() {
   <section class="card" id="mine" hidden></section>
   <section class="card">
     <h2>💳 Bayaran</h2>
-    <div class="pay">
-      <img id="qr" src="baju/qr-duitnow.jpg" alt="QR DuitNow">
+    ${ACC ? `<div class="pay"${C.qr ? '' : ' style="grid-template-columns:1fr"'}>
+      ${C.qr ? `<img id="qr" src="${C.qr}" alt="QR DuitNow">` : ''}
       <div>
-        <div class="muted">AmBank Berhad</div>
-        <div style="font-weight:600">AHMAD BAZLI BIN AHMAD ZIKRILEH</div>
+        <div class="muted">${C.bank}</div>
+        <div style="font-weight:600">${C.holder}</div>
         <div class="acc">${ACC}</div>
         <button class="btn sm" id="copyAcc" style="margin-top:6px">📋 Salin no. akaun</button>
       </div>
     </div>
-    <p class="note">Ketik QR untuk besarkan / simpan. Selepas bayar, tekan <b>📎 Muat naik resit</b> pada order anda (atau <b>💰 Saya dah bayar</b> dan hantar resit kepada Ahmad). Status jadi ✅ selepas disahkan.</p>
+    <p class="note">${C.qr ? 'Ketik QR untuk besarkan / simpan. ' : ''}Selepas bayar, tekan <b>📎 Muat naik resit</b> pada order anda (atau <b>💰 Saya dah bayar</b> dan hantar resit kepada ${C.organiser}). Status jadi ✅ selepas disahkan.</p>`
+    : `<p class="muted">Maklumat akaun bayaran akan dikemas kini tidak lama lagi. Anda boleh hantar order dahulu dan bayar kemudian.</p>`}
   </section>
   <section class="card" id="admin" hidden></section>
   <section class="card" id="listCard"></section>`;
-  $('#copyAcc').onclick = () => copy(ACC, 'No. akaun disalin');
-  $('#qr').onclick = () => zoom('baju/qr-duitnow.jpg');
+  if ($('#copyAcc')) $('#copyAcc').onclick = () => copy(ACC, 'No. akaun disalin');
+  if ($('#qr')) $('#qr').onclick = () => zoom(C.qr);
   document.querySelectorAll('[data-zoom]').forEach(i => (i.onclick = () => zoom(i.dataset.zoom)));
   $('#zoom').onclick = () => ($('#zoom').hidden = true);
   renderForm();
@@ -101,7 +114,7 @@ function shell() {
 
 function renderForm(o = null) {
   const c = $('#formCard');
-  if (!isOpen() && !adm() && !o) { c.innerHTML = '<h2>📝 Order</h2><p class="muted">Order telah ditutup pada 12/12/2026. Hubungi Ahmad jika ada pertanyaan.</p>'; return; }
+  if (!isOpen() && !adm() && !o) { c.innerHTML = '<h2>📝 Order</h2><p class="muted">Order telah ditutup pada ${C.dTxt}. Hubungi ${C.organiser} jika ada pertanyaan.</p>'; return; }
   const v = o || { name: '', size: 'L', sleeve: 'Pendek', print: '', note: '', collar: 'Round neck' };
   const opt = (s, l) => `<option value="${s}"${s === v.size ? ' selected' : ''}>${l}</option>`;
   c.innerHTML = `
@@ -162,7 +175,7 @@ function renderLists() {
     // Paparan ahli: nama & status bayaran sahaja
     if (publicList) $('#listCard').innerHTML = `
       <h2>👥 Senarai order (${orders.length})</h2>
-      ${!loaded ? '<p class="muted">Memuatkan…</p>' : !orders.length ? '<p class="muted">Belum ada order. Jadilah yang pertama! 🐯</p>' : `<ul class="list">${orders.map((o, i) => `
+      ${!loaded ? '<p class="muted">Memuatkan…</p>' : !orders.length ? '<p class="muted">Belum ada order. Jadilah yang pertama! ${C.emoji}</p>' : `<ul class="list">${orders.map((o, i) => `
         <li><span class="no">${i + 1}.</span><div class="who"><b>${esc(o.name)}</b></div><span class="st ${o.status}">${STATUS[o.status]}</span></li>`).join('')}</ul>`}
       <p class="note">✅ disahkan · 💰 dah bayar, menunggu semakan · ⏳ belum bayar</p>`;
     renderAdmin(); bindActs(); return;
@@ -188,7 +201,7 @@ function renderAdmin() {
   // Paparan ahli: bar atas bertukar warna supaya jelas sedang pratonton
   const top = document.querySelector('.top');
   top.style.background = viewAs ? '#b45309' : '';
-  top.firstElementChild.textContent = viewAs ? '👁 Paparan ahli' : '🐯 Baju Rasmi KSAS Rimau';
+  top.firstElementChild.textContent = viewAs ? '👁 Paparan ahli' : `${C.emoji} ${C.title}`;
   a.hidden = !adm();
   if (!adm()) return;
   const keep = [$('#aEmail')?.value || '', $('#aName')?.value || ''];   // jangan hilang teks yang sedang ditaip bila senarai dikemas kini
@@ -233,11 +246,11 @@ function renderAdmin() {
       const email = $('#aEmail').value.trim().toLowerCase(), name = $('#aName').value.trim().slice(0, 50);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('E-mel tidak sah');
       $('#aEmail').value = ''; $('#aName').value = '';
-      try { await F.setDoc(F.doc(db, 'bajuAdmins', email), { name, at: F.serverTimestamp() }); toast('Admin ditambah'); } catch (e) { fail(e); }
+      try { await F.setDoc(F.doc(db, C.acol, email), { name, at: F.serverTimestamp() }); toast('Admin ditambah'); } catch (e) { fail(e); }
     };
     document.querySelectorAll('[data-rmadm]').forEach(b => (b.onclick = async () => {
       if (!confirm(`Buang ${b.dataset.rmadm} daripada admin order?`)) return;
-      try { await F.deleteDoc(F.doc(db, 'bajuAdmins', b.dataset.rmadm)); toast('Admin dibuang'); } catch (e) { fail(e); }
+      try { await F.deleteDoc(F.doc(db, C.acol, b.dataset.rmadm)); toast('Admin dibuang'); } catch (e) { fail(e); }
     }));
   }
   document.querySelectorAll('[data-msg]').forEach(b => (b.onclick = () => showMsg(b.dataset.msg)));
@@ -245,7 +258,7 @@ function renderAdmin() {
     const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
     const csv = ['No,Nama,Kolar,Saiz,Lengan,Nama atas baju,Harga (RM),Status,Catatan', ...orders.map((o, i) => [i + 1, q(o.name), q(collarOf(o)), q(sz(o.size)), o.sleeve, q(o.print), price(o), q(STATUS[o.status].slice(2).trim()), q(o.note)].join(','))].join('\n');
     const u = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
-    Object.assign(document.createElement('a'), { href: u, download: 'order-baju-rimau.csv' }).click();
+    Object.assign(document.createElement('a'), { href: u, download: C.csv }).click();
     setTimeout(() => URL.revokeObjectURL(u), 1000);
   };
 }
@@ -271,7 +284,7 @@ function bindActs() {
 // ---------- Notifikasi push (guna Worker & sw.js app pingpong; topik adm:baju & reg:baju:<uid>) ----------
 // /sub menggantikan semua topik peranti, jadi topik baju disimpan dalam localStorage 'baju:topics' dan digabung
 // dengan topik app pingpong (app pingpong juga menambah 'baju:topics' semasa pushSync).
-const T_ADMIN = 'adm:baju', tMember = uid => 'reg:baju:' + uid, NLINK = 'baju';
+const T_ADMIN = 'adm:' + C.topic, tMember = uid => `reg:${C.topic}:${uid}`, NLINK = C.nlink;
 let P = null;
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const bajuTopics = () => lsGet('baju:topics', []);
@@ -284,7 +297,7 @@ async function syncBaju(list) {
   const m = await pushMod(); if (!m) return;
   const prev = localStorage.getItem('pingpong:pushTopics') || '';
   let app = []; try { app = JSON.parse(prev.slice(0, prev.indexOf(']') + 1)) || []; } catch {}
-  app = app.filter(t => t !== T_ADMIN && !t.startsWith('reg:baju:'));
+  app = app.filter(t => !/^(adm|reg):baju/.test(t));   // semua topik halaman baju (Rimau, JKNJ, …) datang daripada 'baju:topics'
   await m.syncTopics([...new Set([...app, ...list])].slice(0, 30), true);
 }
 async function pushOn(topic) {
@@ -302,7 +315,7 @@ const pushIsOn = topic => bajuTopics().includes(topic) && 'Notification' in wind
 async function notify(topics, title, body, tag) { try { if (!P) P = await import('./push.js'); P.send(topics, title, body, NLINK, tag); } catch (e) { console.warn('notify', e); } }
 
 // ---------- Mesej WhatsApp untuk group (pratonton sebelum hantar) ----------
-const ORGANISER = 'Ahmad', LINK = 'https://pingpongsantai-portal.pages.dev/baju.html?v=2'   // ?v=2: pratonton WhatsApp baharu (lakaran kecil);
+const ORGANISER = C.organiser, LINK = C.link   // ?v=2: pratonton WhatsApp baharu (lakaran kecil);
 // Nama dalam mesej WhatsApp = nama atas baju (jika ada), bukan nama penuh
 const bn = o => o.print || o.name;
 const ICON = { paid: '✅', claimed: '💰', unpaid: '⏳' };
@@ -312,11 +325,11 @@ const shortDesc = o => [sz(o.size), collarOf(o) !== 'Round neck' ? collarOf(o) :
 function buildMsg(kind, withLink = true) {
   const linkTxt = t => (withLink ? `${t}\n${LINK}` : `${t}: link di 📌 pin atas group`);
   const n = orders.length, ok = orders.filter(o => o.status === 'paid').length;
-  const head = `🐯 *Order Baju Rasmi KSAS Rimau*\n_Anjuran ${ORGANISER}_\n━━━━━━━━━━━━━━\n⏰ Tutup order & bayaran: Sabtu, 12 Dis 2026\n🎯 Pakai pada game Januari 2027\n`;
+  const head = `${C.emoji} *Order ${C.title}*\n_Anjuran ${ORGANISER}_\n━━━━━━━━━━━━━━\n⏰ Tutup order & bayaran: ${C.dLong}\n${C.wear ? `🎯 ${C.wear}\n` : ''}`;
   if (kind === 'owe') {
     const l = orders.filter(o => o.status !== 'paid');
     return head + `\n⏳ *Belum disahkan bayaran (${l.length})*\n` + (l.length ? l.map((o, i) => `${i + 1}) ${bn(o)} – ${rm(price(o))} ${ICON[o.status]}`).join('\n') : 'Semua bayaran telah disahkan 🎉') +
-      `\n\n💳 AmBank · AHMAD BAZLI BIN AHMAD ZIKRILEH\n*${ACC}*\n📎 ${linkTxt('Muat naik resit dalam link')}\n\n💰 = resit diterima, menunggu semakan\n⏳ = belum bayar`;
+      (ACC ? `\n\n💳 ${C.bankShort} · ${C.holder}\n*${ACC}*` : '') + `\n📎 ${linkTxt('Muat naik resit dalam link')}\n\n💰 = resit diterima, menunggu semakan\n⏳ = belum bayar`;
   }
   return head + `\n👕 *Senarai order (${n} helai)*\n` + (n ? orders.map((o, i) => `${i + 1}) ${bn(o)} – ${shortDesc(o)} ${ICON[o.status]}`).join('\n') : 'Belum ada order') +
     `\n\n✅ Disahkan bayar: ${ok}/${n}\n📝 ${linkTxt('Order & bayar')}\n\n✅ = disahkan · 💰 = menunggu semakan · ⏳ = belum bayar`;
@@ -347,7 +360,7 @@ function showMsg(kind, withLink = true) {
 // ---------- Resit bayaran ----------
 // bajuReceipts/{orderId}: { uid, img, at, n } — dibaca oleh pemilik order & admin sahaja.
 // Fail besar dipecah: img dalam {orderId} (bahagian 1) + {orderId}__1 … __4 (bahagian 2–5), n = bilangan bahagian.
-const RCOL = 'bajuReceipts', CHUNK = 880000, MAXPARTS = 5, PDF_MAX = 3 * 1024 * 1024;
+const RCOL = C.rcol, CHUNK = 880000, MAXPARTS = 5, PDF_MAX = 3 * 1024 * 1024;
 async function readReceipt(f) {
   const pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
   if (!pdf && !f.type.startsWith('image/')) throw new Error('jenis');
@@ -462,7 +475,7 @@ async function save(v) {
       if (!id) { btn.disabled = false; return toast('Had 10 order dari satu telefon'); }
       await F.setDoc(F.doc(db, COL, id), { ...d, uid: u.uid, status: 'unpaid', at: F.serverTimestamp() });
       const r = await attach(id, u.uid, false);
-      if (!owner) notify([T_ADMIN], '🐯 Order baju baru', `${d.name} · ${desc(d)} · ${rm(price(d))}${r.includes('📎') ? ' · 📎 resit dilampir' : ''}`, 'baju-new-' + id);
+      if (!owner) notify([T_ADMIN], `${C.emoji} Order baju baru`, `${d.name} · ${desc(d)} · ${rm(price(d))}${r.includes('📎') ? ' · 📎 resit dilampir' : ''}`, 'baju-new-' + id);
       toast(`Order diterima — ${rm(price(d))}.` + (r || ' Sila buat bayaran 💳'));
       if (!owner) return renderDone({ ...d, id, rcpt: r.includes('📎') });
     }
@@ -474,10 +487,10 @@ function renderDone(o) {
   const c = $('#formCard');
   c.innerHTML = `
     <div style="text-align:center"><div style="font-size:46px;line-height:1">✅</div><h2 style="margin:6px 0 2px">Order diterima!</h2>
-    <p class="muted" style="margin:0">Terima kasih, ${esc(o.name)} 🐯</p></div>
+    <p class="muted" style="margin:0">Terima kasih, ${esc(o.name)} ${C.emoji}</p></div>
     <div class="total"><span>${esc(desc(o))}${o.print ? ' · ' + esc(o.print) : ''}</span><b>${rm(price(o))}</b></div>
     <p style="margin:12px 0 4px"><b>Langkah seterusnya:</b></p>
-    <p class="muted" style="margin:0">${o.rcpt ? '📎 Resit diterima — admin akan semak &amp; sahkan. Status jadi ✅ selepas disahkan.' : '1. Bayar ke AmBank <b>' + ACC + '</b> atau scan QR di bawah.<br>2. Lampirkan resit dalam <b>Order saya</b>.'}<br>Tutup order &amp; bayaran: <b>12/12/2026</b>.</p>
+    <p class="muted" style="margin:0">${o.rcpt ? '📎 Resit diterima — admin akan semak &amp; sahkan. Status jadi ✅ selepas disahkan.' : (ACC ? '1. Bayar ke ' + C.bankShort + ' <b>' + ACC + '</b>' + (C.qr ? ' atau scan QR di bawah' : '') + '.<br>2. Lampirkan resit dalam <b>Order saya</b>.' : 'Maklumat bayaran akan dikemas kini — semak semula link ini.')}<br>Tutup order &amp; bayaran: <b>${C.dTxt}</b>.</p>
     <button class="btn main" id="dNotif">🔔 Beritahu saya bila bayaran disahkan</button>
     <button class="btn" id="dMore" style="width:100%;margin-top:8px">➕ Order baju lain</button>
     <p class="note">Tip: screenshot skrin ini sebagai rekod. Order anda juga tersimpan dalam <b>Order saya</b> pada telefon ini.</p>`;
@@ -490,7 +503,7 @@ async function setStatus(id, status) {
   try {
     await F.setDoc(F.doc(db, COL, id), { status }, { merge: true }); toast(STATUS[status]);
     const o = orders.find(x => x.id === id);
-    if (status === 'paid' && adm() && o) notify([tMember(o.uid)], '✅ Bayaran baju disahkan', `${o.name} · ${desc(o)} · ${rm(price(o))}. Terima kasih! 🐯`, 'baju-paid-' + id);
+    if (status === 'paid' && adm() && o) notify([tMember(o.uid)], '✅ Bayaran baju disahkan', `${o.name} · ${desc(o)} · ${rm(price(o))}. Terima kasih! ${C.emoji}`, 'baju-paid-' + id);
   } catch (e) { fail(e); }
 }
 async function adminToggle() {
@@ -544,8 +557,8 @@ async function start() {
       const email = u && !u.isAnonymous && u.emailVerified && u.email ? u.email.toLowerCase() : '';
       realOwner = !!email && (await sha256(email)) === OWNER_HASH;
       owner = realOwner;
-      if (email && !realOwner) { try { owner = (await F.getDoc(F.doc(db, 'bajuAdmins', email))).exists(); } catch { owner = false; } }
-      if (realOwner) unsubAdmins = F.onSnapshot(F.collection(db, 'bajuAdmins'), snap => { admins = []; snap.forEach(d => admins.push({ id: d.id, ...d.data() })); admins.sort((a, b) => a.id.localeCompare(b.id)); renderLists(); }, e => console.warn(e));
+      if (email && !realOwner) { try { owner = (await F.getDoc(F.doc(db, C.acol, email))).exists(); } catch { owner = false; } }
+      if (realOwner) unsubAdmins = F.onSnapshot(F.collection(db, C.acol), snap => { admins = []; snap.forEach(d => admins.push({ id: d.id, ...d.data() })); admins.sort((a, b) => a.id.localeCompare(b.id)); renderLists(); }, e => console.warn(e));
       if (u && !u.isAnonymous && !owner) toast('Akaun ini bukan admin order baju');
       else if (owner && !was) toast(realOwner ? 'Log masuk sebagai pemilik' : 'Log masuk sebagai admin order');
       if (was !== owner && !editing) renderForm();
