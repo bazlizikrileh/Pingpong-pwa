@@ -223,6 +223,7 @@ function renderAdmin() {
       <button class="btn sm on" data-msg="list">💬 Mesej senarai order</button>
       <button class="btn sm" data-msg="owe">💬 Mesej peringatan bayar</button>
       <button class="btn sm" id="dlCsv">⬇️ Muat turun CSV</button>
+      <button class="btn sm" id="impBtn">📥 Import senarai</button>
     </div>
     <div class="acts" style="margin-top:10px">
       <button class="btn sm${pushIsOn(T_ADMIN) ? ' ok' : ''}" id="admPush">${pushIsOn(T_ADMIN) ? '🔔 Notifikasi order baru: HIDUP' : '🔕 Hidupkan notifikasi order baru'}</button>
@@ -257,6 +258,7 @@ function renderAdmin() {
     }));
   }
   document.querySelectorAll('[data-msg]').forEach(b => (b.onclick = () => showMsg(b.dataset.msg)));
+  $('#impBtn').onclick = () => showImport();
   $('#dlCsv').onclick = () => {
     const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
     const csv = [`No,Nama,Kolar,Saiz,Lengan,${C.printName ? 'Nama atas baju,' : ''}Harga (RM),Status,Catatan`, ...orders.map((o, i) => [i + 1, q(o.name), q(collarOf(o)), q(sz(o.size)), o.sleeve, ...(C.printName ? [q(o.print)] : []), price(o), q(STATUS[o.status].slice(2).trim()), q(o.note)].join(','))].join('\n');
@@ -358,6 +360,75 @@ function showMsg(kind, withLink = true) {
   $('#mCopy').onclick = () => copy(text, 'Mesej disalin');
   $('#mWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
   $('#mClose').onclick = () => (z.hidden = true);
+}
+
+// ---------- Import senarai (cth. salin dari WhatsApp) — admin sahaja ----------
+// Satu baris = "1. Nama Saiz ✅". Baris tanpa nombor di depan diabaikan (tajuk). ✅ = sudah bayar.
+const SIZE_RE = /(?:^|[\s,\-–(])((?:10|[2-9])\s?xl|[23]xs|xs|xl|s|m|l)(?=$|[\s,.)\-–✅])/gi;
+function parseList(txt) {
+  return txt.split(/\r?\n/).map(l => l.replace(/[\u2060\u200b\u200c\u200d\ufeff]/g, '').trim()).filter(l => /^\d+\s*[.)]/.test(l)).map(l => {
+    const paid = /✅|☑️|✔/.test(l);
+    let t = l.replace(/^\d+\s*[.)]\s*/, '').replace(/✅|☑️|✔️?/g, ' ').trim();
+    let size = '', m, last = null;
+    SIZE_RE.lastIndex = 0;
+    while ((m = SIZE_RE.exec(t))) last = m;
+    if (last) {
+      size = last[1].replace(/\s+/g, '').toUpperCase();
+      t = (t.slice(0, last.index) + ' ' + t.slice(last.index + last[0].length)).trim();
+    }
+    const name = t.replace(/[\s,\-–:]+$/, '').replace(/^[\s,\-–:]+/, '').replace(/\s+-\s*$/, '').replace(/\s+/g, ' ').slice(0, 50);
+    return { name, size: SIZES.includes(size) ? size : '', paid };
+  }).filter(r => r.name);
+}
+function showImport(txt = '') {
+  const z = $('#zoom');
+  z.innerHTML = `<div style="width:100%;max-width:460px;max-height:100%;overflow:auto;background:var(--card);color:var(--ink);border-radius:16px;padding:16px" onclick="event.stopPropagation()">
+    <h2 style="margin:0 0 6px">📥 Import senarai order</h2>
+    <p class="note" style="margin-top:0">Tampal senarai (cth. dari WhatsApp). Satu baris satu orang: <b>1. Nama Saiz ✅</b>. ✅ = sudah bayar.</p>
+    <textarea id="impTxt" rows="7" style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:14px/1.4 inherit">${esc(txt)}</textarea>
+    <button class="btn on" id="impParse" style="width:100%;margin-top:8px">🔍 Semak senarai</button>
+    <div id="impPrev"></div>
+    <button class="btn" id="impClose" style="width:100%;margin-top:8px">Tutup</button></div>`;
+  z.hidden = false;
+  $('#impClose').onclick = () => (z.hidden = true);
+  $('#impParse').onclick = () => previewImport(parseList($('#impTxt').value));
+  if (txt) previewImport(parseList(txt));
+}
+function previewImport(rows) {
+  const have = new Set(orders.map(o => o.name.trim().toLowerCase()));
+  const sizeOpt = v => `<option value="">— pilih —</option>` + SIZES.map(s => `<option value="${s}"${s === v ? ' selected' : ''}>${sz(s)}</option>`).join('');
+  $('#impPrev').innerHTML = !rows.length ? '<p class="muted">Tiada baris bernombor dijumpai.</p>' : `
+    <table style="margin-top:10px"><tr><th>#</th><th>Nama</th><th>Saiz</th><th>Lengan</th><th>Bayar</th></tr>
+    ${rows.map((r, i) => `<tr data-i="${i}"${have.has(r.name.toLowerCase()) ? ' style="opacity:.5"' : ''}>
+      <td>${i + 1}</td>
+      <td><input data-k="name" value="${esc(r.name)}" maxlength="50" style="padding:6px;font-size:14px">${have.has(r.name.toLowerCase()) ? '<small class="muted">sudah ada</small>' : ''}</td>
+      <td><select data-k="size" style="padding:6px;font-size:13px${r.size ? '' : ';border-color:var(--loss)'}">${sizeOpt(r.size)}</select></td>
+      <td><select data-k="sleeve" style="padding:6px;font-size:13px"><option>Pendek</option><option>Panjang</option></select></td>
+      <td><select data-k="status" style="padding:6px;font-size:13px"><option value="paid"${r.paid ? ' selected' : ''}>✅</option><option value="unpaid"${r.paid ? '' : ' selected'}>⏳</option></select></td></tr>`).join('')}</table>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500;font-size:13px"><input type="checkbox" id="impSkip" style="width:auto" checked> Langkau nama yang sudah ada dalam senarai order</label>
+    <p class="note">Saiz bertanda merah tidak dikenal pasti — sila pilih. Semua order: ${esc(COLLARS[0][0])}.</p>
+    <button class="btn main" id="impGo">➕ Masukkan ${rows.length} order</button>`;
+  if (!rows.length) return;
+  $('#impGo').onclick = async () => {
+    const list = [...document.querySelectorAll('#impPrev tr[data-i]')].map(tr => {
+      const g = k => tr.querySelector(`[data-k="${k}"]`).value;
+      return { name: g('name').trim().replace(/\s+/g, ' ').slice(0, 50), size: g('size'), sleeve: g('sleeve'), status: g('status') };
+    }).filter(r => r.name && !($('#impSkip').checked && have.has(r.name.toLowerCase())));
+    const bad = list.filter(r => !SIZES.includes(r.size));
+    if (bad.length) return toast('Pilih saiz untuk: ' + bad.map(r => r.name).join(', '));
+    if (!list.length) return toast('Tiada order baru untuk dimasukkan');
+    if (!confirm(`Masukkan ${list.length} order?`)) return;
+    const btn = $('#impGo'); btn.disabled = true;
+    let n = 0;
+    try {
+      for (const r of list) {
+        const id = 'adm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        await F.setDoc(F.doc(db, COL, id), { name: r.name, collar: COLLARS[0][0], size: r.size, sleeve: r.sleeve, print: '', note: 'import senarai', status: r.status, uid: auth.currentUser.uid, at: F.serverTimestamp() });
+        n++; btn.textContent = `Memasukkan… ${n}/${list.length}`;
+      }
+      $('#zoom').hidden = true; toast(`${n} order dimasukkan ✅`);
+    } catch (e) { btn.disabled = false; btn.textContent = `Cuba lagi (${n} sudah masuk)`; fail(e); }
+  };
 }
 
 // ---------- Resit bayaran ----------
