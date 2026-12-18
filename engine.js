@@ -213,24 +213,10 @@ export function evaluateMatch(t, m) {
   else if (m.stage === 'group' && (isTeam(t) || drawOk)) o.draw = true;
   else if (o.sa !== o.sb) side = o.sa > o.sb ? 'a' : 'b';
   else if (o.pa !== o.pb) side = o.pa > o.pb ? 'a' : 'b';
-  else if ((side = h2hSide(t, m))) o.h2h = true;   // kalah mati: bersemuka di peringkat kumpulan (jika sekumpulan)
   else if (m.override === m.a || m.override === m.b) o.winner = m.override;
   else o.needsDecision = true;
   if (side) o.winner = side === 'a' ? m.a : m.b;
   return o;
-}
-
-// Penentu kalah mati selepas set & mata sama: keputusan pertemuan kedua-dua pihak di peringkat kumpulan
-// (menang/kalah; jika seri: set, kemudian mata dalam pertemuan itu). null = tiada pertemuan / masih sama.
-function h2hSide(t, m) {
-  if (m.stage === 'group' || !m.a || !m.b) return null;
-  const g = t.matches.find(x => x.stage === 'group' && x.status === 'done' && ((x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a)));
-  if (!g) return null;
-  const r = evaluateMatch(t, g), flip = g.a !== m.a;
-  let w = g.winner ? (g.winner === m.a ? 'a' : 'b') : null;
-  if (!w && r.sa !== r.sb) w = (r.sa > r.sb) !== flip ? 'a' : 'b';
-  if (!w && r.pa !== r.pb) w = (r.pa > r.pb) !== flip ? 'a' : 'b';
-  return w;
 }
 
 export function recordScore(t, matchId, rubberSets, extra = {}) {
@@ -365,8 +351,8 @@ export function groupStandings(t, groupName) {
   const MK = usesMarks(t);
   for (const m of done) { const r = evaluateMatch(t, m); addResult(rows[m.a], r, 'a', m, MK); addResult(rows[m.b], r, 'b', m, MK); }
   // 1 mata, 2 beza perlawanan, 3 beza set  (S+S+D: 1 markah, 2 beza set)
-  // t.rankRule 'sets': 1 beza set, 2 jumlah set menang, 3 mata pertemuan (cth. trio S+D, semua set dimainkan)
-  const key = r => t.rankRule === 'sets' ? [r.sf - r.sa, r.sf, r.pts] : MK ? [r.pts, r.sf - r.sa, 0] : [r.pts, r.w - r.l, r.sf - r.sa];
+  // t.rankRule 'sets': 1 beza set, 2 beza mata permainan, kemudian bersemuka (cth. trio S+D, semua set dimainkan)
+  const key = r => t.rankRule === 'sets' ? [r.sf - r.sa, r.pf - r.pa, 0] : MK ? [r.pts, r.sf - r.sa, 0] : [r.pts, r.w - r.l, r.sf - r.sa];
   const cmpKey = (x, y) => { const a = key(x), b = key(y); return (b[0] - a[0]) || (b[1] - a[1]) || (b[2] - a[2]); };
   // 4 bersemuka sesama yang masih seri, 5 beza mata; diulang bagi blok yang lebih kecil
   const resolve = S => {
