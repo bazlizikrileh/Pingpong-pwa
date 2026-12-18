@@ -351,7 +351,8 @@ export function groupStandings(t, groupName) {
   const MK = usesMarks(t);
   for (const m of done) { const r = evaluateMatch(t, m); addResult(rows[m.a], r, 'a', m, MK); addResult(rows[m.b], r, 'b', m, MK); }
   // 1 mata, 2 beza perlawanan, 3 beza set  (S+S+D: 1 markah, 2 beza set)
-  const key = r => MK ? [r.pts, r.sf - r.sa, 0] : [r.pts, r.w - r.l, r.sf - r.sa];
+  // t.rankRule 'sets': 1 beza set, 2 jumlah set menang, 3 mata pertemuan (cth. trio S+D, semua set dimainkan)
+  const key = r => t.rankRule === 'sets' ? [r.sf - r.sa, r.sf, r.pts] : MK ? [r.pts, r.sf - r.sa, 0] : [r.pts, r.w - r.l, r.sf - r.sa];
   const cmpKey = (x, y) => { const a = key(x), b = key(y); return (b[0] - a[0]) || (b[1] - a[1]) || (b[2] - a[2]); };
   // 4 bersemuka sesama yang masih seri, 5 beza mata; diulang bagi blok yang lebih kecil
   const resolve = S => {
@@ -533,25 +534,64 @@ export function buildKO(t) {
   buildBracket(t, 'ko', slots);
   const ps = t.format === 'group_ko' ? poolSlots(t) : null;
   if (ps) buildBracket(t, 'pool', ps); else { t.matches = t.matches.filter(m => m.bracket !== 'pool'); delete t.rounds.pool; }
-  numberKO(t); planSchedule(t); updateStage(t);
+  syncThird(t); numberKO(t); planSchedule(t); updateStage(t);
 }
 
 // Bina bracket daripada slot yang diberi (cth. data sejarah / ujian)
 export function buildKOFromSlots(t, koSlots, poolSlotsArr) {
   buildBracket(t, 'ko', koSlots);
   if (poolSlotsArr) buildBracket(t, 'pool', poolSlotsArr);
-  numberKO(t); planSchedule(t); updateStage(t);
+  syncThird(t); numberKO(t); planSchedule(t); updateStage(t);
 }
 
 function numberKO(t) {
   let g = Math.max(0, ...t.matches.filter(m => m.stage === 'group').map(m => m.gn || 0)), p = 0;
-  for (const b of ['ko', 'pool']) for (let r = 1; r <= (t.rounds[b] || 0); r++)
-    t.matches.filter(m => m.bracket === b && m.round === r).sort((x, y) => x.slot - y.slot).forEach(m => {
-      if (m.status === 'bye') { m.gn = null; return; }
-      m.gn = b === 'ko' ? ++g : ++p;
-    });
+  const num = (b, r) => t.matches.filter(m => m.bracket === b && m.round === r).sort((x, y) => x.slot - y.slot).forEach(m => {
+    if (m.status === 'bye') { m.gn = null; return; }
+    m.gn = b === 'pool' ? ++p : ++g;
+  });
+  const R = t.rounds.ko || 0;
+  for (let r = 1; r < R; r++) num('ko', r);
+  if (t.rounds.p3) num('p3', 1);   // tempat ketiga sebelum akhir
+  if (R) num('ko', R);
+  for (let r = 1; r <= (t.rounds.pool || 0); r++) num('pool', r);
 }
 export const matchCode = m => (m.gn == null ? '' : (m.bracket === 'pool' ? 'P' : 'G') + m.gn);
+
+// ---------- 🥉 Perlawanan tempat ketiga (pilihan t.thirdMatch): dua pihak kalah separuh akhir ----------
+// Kurungan berasingan 'p3' (satu perlawanan, round 1), dijadual selepas separuh akhir & sebelum akhir.
+export const isThird = m => m && m.bracket === 'p3';
+export function thirdMatchOf(t) { return t.matches.find(m => m.bracket === 'p3') || null; }
+export function syncThird(t) {
+  const R = t.rounds.ko || 0, has = t.matches.some(m => m.bracket === 'p3');
+  if (!t.thirdMatch || R < 2) {
+    if (has) t.matches = t.matches.filter(m => m.bracket !== 'p3');
+    delete t.rounds.p3; return false;
+  }
+  if (!has) t.matches.push(blankMatch(t, { stage: 'ko', bracket: 'p3', round: 1, slot: 0, a: null, b: null }));
+  t.rounds.p3 = 1;
+  propagateThird(t);
+  return true;
+}
+function propagateThird(t) {
+  const m = thirdMatchOf(t), R = t.rounds.ko || 0; if (!m || R < 2) return;
+  const loser = x => (!x ? null : x.status === 'bye' ? 'BYE' : x.winner && x.status === 'done' ? (x.winner === x.a ? x.b : x.a) : null);
+  const [na, nb] = [0, 1].map(sl => loser(t.matches.find(x => x.bracket === 'ko' && x.round === R - 1 && x.slot === sl)));
+  if (m.a !== na || m.b !== nb) {
+    m.a = na; m.b = nb; m.winner = null; m.status = 'pending'; m.override = null; m.lineup = null;
+    m.rubbers.forEach(x => (x.sets = []));
+  }
+  if (m.a === 'BYE' && m.b === 'BYE') { m.winner = 'BYE'; m.status = 'bye'; }
+  else if (m.a === 'BYE' && m.b) { m.winner = m.b; m.status = 'bye'; }
+  else if (m.b === 'BYE' && m.a) { m.winner = m.a; m.status = 'bye'; }
+}
+// hidup/matikan selepas kalah mati dijana (cth. dari Tetapan)
+export function setThirdMatch(t, on) {
+  t.thirdMatch = !!on;
+  const r = syncThird(t);
+  if (t.rounds.ko) { numberKO(t); planSchedule(t); updateStage(t); }
+  return r;
+}
 
 export function propagate(t, bracket) {
   const list = t.matches.filter(m => m.bracket === bracket);
@@ -571,6 +611,7 @@ export function propagate(t, bracket) {
     else if (m.a === 'BYE' && m.b) { m.winner = m.b; m.status = 'bye'; }
     else if (m.b === 'BYE' && m.a) { m.winner = m.a; m.status = 'bye'; }
   }
+  if (bracket === 'ko') propagateThird(t);
 }
 
 const bracketDone = (t, b) => {
@@ -581,10 +622,11 @@ const bracketDone = (t, b) => {
 function updateStage(t) {
   if (t.format === 'rr') { t.stage = groupStageComplete(t) ? 'done' : 'group'; return; }
   if (!t.rounds.ko || (t.groups.length && !groupStageComplete(t))) { if (t.stage !== 'setup') t.stage = 'group'; return; }
-  t.stage = bracketDone(t, 'ko') && bracketDone(t, 'pool') ? 'done' : 'ko';
+  t.stage = bracketDone(t, 'ko') && bracketDone(t, 'pool') && bracketDone(t, 'p3') ? 'done' : 'ko';
 }
 
 export function roundName(t, bracket, r) {
+  if (bracket === 'p3') return 'Tempat Ketiga';
   const left = t.rounds[bracket] - r;
   const base = left === 0 ? 'Akhir' : left === 1 ? 'Separuh Akhir' : left === 2 ? 'Suku Akhir' : `${2 ** (left + 1)} Besar`;
   return bracket === 'pool' ? `Pool: ${base}` : base;
@@ -621,15 +663,21 @@ export function planSchedule(t) {
   }
   const brk = ['ko', 'pool'].filter(b => t.rounds[b]);
   const playable = m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE';
-  let left = brk.flatMap(b => t.matches.filter(m => m.bracket === b && playable(m)))
-    .sort((x, y) => (brk.indexOf(x.bracket) - brk.indexOf(y.bracket)) || (x.round - y.round) || (x.slot - y.slot));
+  // tempat ketiga ('p3') dikira sebahagian kalah mati utama: selepas separuh akhir, sebelum akhir
+  const bi = m => brk.indexOf(m.bracket === 'p3' ? 'ko' : m.bracket), rk = m => (m.bracket === 'p3' ? (t.rounds.ko || 1) - 0.5 : m.round);
+  let left = [...brk, ...(t.rounds.p3 ? ['p3'] : [])].flatMap(b => t.matches.filter(m => m.bracket === b && playable(m)))
+    .sort((x, y) => (bi(x) - bi(y)) || (rk(x) - rk(y)) || (x.slot - y.slot));
   let guard = 0;
   while (left.length && guard++ < 300) {
     s++;
     const busy = new Set(); let k = 0;
-    const ready = m => m.round === 1 || t.matches
-      .filter(x => x.bracket === m.bracket && x.round === m.round - 1 && playable(x))
-      .every(x => x.session && x.session < s);
+    const p3 = t.rounds.p3 && t.matches.find(x => x.bracket === 'p3' && playable(x));
+    const ready = m => (m.bracket === 'ko' && m.round === t.rounds.ko && p3 && !(p3.session && p3.session < s)) ? false   // akhir selepas tempat ketiga
+      : (m.bracket === 'p3'
+      ? t.matches.filter(x => x.bracket === 'ko' && x.round === (t.rounds.ko || 1) - 1 && playable(x)).every(x => x.session && x.session < s)
+      : m.round === 1 || t.matches
+        .filter(x => x.bracket === m.bracket && x.round === m.round - 1 && playable(x))
+        .every(x => x.session && x.session < s));
     for (const m of left.slice()) {
       if (k >= N) break;
       if (!ready(m)) continue;
@@ -687,6 +735,11 @@ export function finalRanking(t) {
     const list = t.matches.filter(m => m.bracket === b);
     const f = list.find(m => m.round === R);
     if (f && f.winner && f.status === 'done') { addTier([f.winner], pre + 'Juara'); addTier([f.winner === f.a ? f.b : f.a], pre + 'Naib juara'); }
+    // 🥉 perlawanan tempat ketiga (kalah mati utama sahaja)
+    const p3 = b === 'ko' ? thirdMatchOf(t) : null;
+    if (p3 && p3.winner && p3.winner !== 'BYE' && (p3.status === 'done' || p3.status === 'bye')) {
+      addTier([p3.winner], 'Tempat ketiga'); if (p3.status === 'done') addTier([p3.winner === p3.a ? p3.b : p3.a], 'Tempat keempat');
+    }
     for (let r = R - 1; r >= 1; r--) {
       const ids = list.filter(m => m.round === r && m.status === 'done' && m.winner).map(m => (m.winner === m.a ? m.b : m.a));
       addTier(ids, pre + roundName(t, b, r).replace('Pool: ', ''));

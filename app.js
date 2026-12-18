@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.58.9';
+const VERSION = '3.59.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -656,6 +656,8 @@ function settingsFormAll(t, locked) {
       <div><label data-label="gf">Format kumpulan</label><select name="groupFormat">${opt(setOpts, t.groupFormat)}</select></div>
       <div data-show="ko"><label>Format kalah mati</label><select name="koFormat">${opt(setOpts, t.koFormat)}</select></div>
     </div>
+    <div data-show="groups"><label>Susunan kedudukan kumpulan</label><select name="rankRule">${opt({ '': 'Mata pertemuan (menang 3, seri 1)', sets: 'Beza set (set menang − set kalah)' }, t.rankRule || '')}</select></div>
+    <label class="check" data-show="ko" style="margin-top:10px"><input type="checkbox" name="thirdMatch" ${t.thirdMatch ? 'checked' : ''}> <span>🥉 <b>Perlawanan tempat ketiga</b><br><small class="muted">Dua pihak yang kalah separuh akhir bertemu untuk tempat ketiga (dijadual sebelum akhir). Jika tidak ditanda: tempat ketiga bersama.</small></span></label>
     <label class="check" data-show="team" style="margin-top:10px"><input type="checkbox" name="splitKO" ${t.splitKO !== false ? 'checked' : ''}> <span>🏓 Kalah mati: <b>main serentak</b> jika ada meja kosong<br><small class="muted">Single dan Double dalam pertemuan yang sama boleh dimainkan di meja berlainan pada masa yang sama.</small></span></label>
     <label class="check" style="margin-top:10px"><input type="checkbox" name="liveAuto" ${t.liveAuto !== false ? 'checked' : ''}> <span>🎯 Jaga skor: <b>simpan / hantar automatik</b> bila perlawanan tamat<br><small class="muted">Jika tidak ditanda, penjaga skor perlu menekan butang Simpan / Hantar sendiri. Skor boleh sentiasa diisi manual di tab 📝 Keputusan.</small></span></label>
     <label>Handicap</label><select name="hcMode">${opt({ off: 'Tiada', manual: 'Manual (0–5)', ksas: 'Tahap KSAS dalaman', kroni: 'Tahap Kroni Shell' }, t.hcMode || (t.handicap ? 'manual' : 'off'))}</select>
@@ -732,6 +734,8 @@ function readSettings(form, t) {
   t.tieRule = v('tieRule') || 'draw';
   t.groupFormat = v('groupFormat'); t.koFormat = v('koFormat'); if (form.liveAuto) t.liveAuto = form.liveAuto.checked; if (form.splitKO) t.splitKO = form.splitKO.checked;
   t.koMode = v('koMode'); t.pool = v('pool'); t.poolMode = v('poolMode');
+  t.rankRule = v('rankRule') || '';
+  if (form.thirdMatch) { const th = form.thirdMatch.checked; if (th !== !!t.thirdMatch) { if (t.rounds.ko) E.setThirdMatch(t, th); else t.thirdMatch = th; } }
   t.venue = v('venue'); t.numTables = Number(v('numTables')) || 0; t.venueName = v('venueName').trim();
   t.waEnabled = false;   // lapor skor melalui WhatsApp tidak lagi digunakan (PIN + jaga skor)
   t.regOpen = form.regOpen.checked; t.regNote = v('regNote').trim(); t.regCond = String(v('regCond') || '').trim();
@@ -1160,7 +1164,7 @@ function viewResults(t) {
   const opts = [...mxR.map(r => ['mr' + r, `Sesi ${r} · ${E.sessionTime(t, r)}`]), ...t.groups.map(g => [g.name, t.format === 'rr' ? 'Liga' : `Kumpulan ${g.name}`]),
     ...(t.rounds.ko ? [['K', 'Kalah mati']] : []), ...(t.rounds.pool ? [['L', 'Pool kalah']] : []), ['ALL', 'Semua perlawanan']];
   if (!jsel || !opts.some(o => o[0] === jsel)) jsel = mxR.length ? 'ALL' : t.stage === 'ko' ? (t.rounds.ko ? 'K' : 'ALL') : (opts[0] || ['ALL'])[0];
-  const inSel = m => jsel === 'ALL' || (jsel.startsWith('mr') ? m.session === +jsel.slice(2) : jsel === 'K' ? m.bracket === 'ko' : jsel === 'L' ? m.bracket === 'pool' : m.stage === 'group' && m.group === jsel);
+  const inSel = m => jsel === 'ALL' || (jsel.startsWith('mr') ? m.session === +jsel.slice(2) : jsel === 'K' ? (m.bracket === 'ko' || m.bracket === 'p3') : jsel === 'L' ? m.bracket === 'pool' : m.stage === 'group' && m.group === jsel);
   if (jst === 'belum' && !playable.some(m => m.status !== 'done')) jst = 'semua';
   const sessions = [...new Set(t.matches.filter(m => m.session).map(m => m.session))].sort((a, b) => a - b);
   const shown = playable.filter(inSel).filter(m => jses === 'ALL' || m.session === +jses)
@@ -1387,9 +1391,9 @@ function standingsTable(t, g) {
   const poolN = t.format === 'group_ko' ? (t.pool === '34' ? 2 : t.pool === '3' ? 1 : 0) : 0;
   const s = E.groupStandings(t, g.name), team = E.isTeam(t);
   const sign = n => (n > 0 ? '+' : '') + n;
-  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th>P</th><th>M</th>${team ? '<th>S</th>' : ''}<th>K</th><th>Mata</th><th>Set ±</th><th>Main ±</th></tr></thead>
+  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th>P</th><th>M</th>${team ? '<th>S</th>' : ''}<th>K</th><th>Mata</th><th>${t.rankRule === 'sets' ? 'Set ± ▼' : 'Set ±'}</th><th>Main ±</th></tr></thead>
     <tbody>${s.map((r, i) => `<tr class="${i < q ? 'q' : i < q + poolN ? 'pq' : ''}"><td>${i + 1}</td><td class="l">${E.usesDraw(t) ? pnUnit(t, r.id) : pn(t, r.id)}</td>
-      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td><td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td><td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>`;
+      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td>${r.pts}</td><td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>`;
 }
 function matrixHtml(t, g, noCap, pts) {
   const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name);
@@ -1601,7 +1605,7 @@ function viewBrackets(t) {
     <div class="row noprint" style="margin-bottom:10px"><button class="pill-btn" data-play="ko"><span class="dot"></span>▶ Tonton undian</button>
 </div>
     ${!E.groupStageComplete(t) ? `<div class="notice small">⚡ Carta cermin dijana bersama jadual kumpulan. Nama diisi sebaik kedudukan kumpulan <b>pasti</b> (tiada keputusan baki yang boleh mengubahnya), jadi perlawanan kalah mati boleh bermula sebelum semua kumpulan tamat.</div>` : ''}
-    <div class="card">${bracketHtml(t, 'ko')}</div>
+    <div class="card">${bracketHtml(t, 'ko')}${thirdBox(t)}</div>
     <p class="muted small">Ketik perlawanan untuk isi markah. Label A1, H2 = asal kumpulan (kedudukan pasti).</p>
     ${t.format === 'group_ko' && canAdmin(t) ? '<button class="pill-btn light small noprint" id="regen">Jana semula carta</button>' : ''}`;
   $app.querySelectorAll('[data-play]').forEach(b => (b.onclick = () => playBracketDraw(t, b.dataset.play)));
@@ -1612,6 +1616,16 @@ function viewBrackets(t) {
   };
 }
 
+// 🥉 kotak perlawanan tempat ketiga (di bawah carta kalah mati)
+function thirdBox(t, print) {
+  const m = E.thirdMatchOf(t); if (!m) return '';
+  const r = m.status === 'done' ? E.evaluateMatch(t, m) : null, sc = r ? E.tieScore(t, r) : null;
+  const nm = id => (id && id !== 'BYE' ? esc(E.pname(t, id)) : '<span class="muted">Pihak kalah separuh akhir</span>');
+  // pertemuan seri 1-1: papar juga jumlah set (penentu)
+  const st = r && sc && sc[0] === sc[1] ? [r.sa, r.sb] : null;
+  const row = (id, i) => `<div class="p3-r${m.winner && m.winner === id ? ' win' : ''}"><span>${nm(id)}</span>${sc ? `<b>${sc[i]}${st ? ` <small>(${st[i]} set)</small>` : ''}</b>` : ''}</div>`;
+  return `<div class="p3-box"><div class="p3-h">🥉 Tempat Ketiga${m.gn ? ` · ${esc(E.matchCode(m))}` : ''}</div>${print || !m.a || !m.b ? `<div class="p3-m">${row(m.a, 0)}${row(m.b, 1)}</div>` : `<a class="p3-m" href="#/t/${t.id}/m/${m.id}">${row(m.a, 0)}${row(m.b, 1)}</a>`}</div>`;
+}
 function viewPool(t) {
   if (!t.rounds.pool) {
     const ready = t.pool !== '0' && t.rounds.ko && E.poolReady(t), early = ready && !E.groupStageComplete(t);
@@ -1685,7 +1699,9 @@ function rulesOf(t) {
   if (!E.isMixer(t)) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
     : t.tieFormat === 'SSD' ? `Pertemuan ${E.teamWord(t).toLowerCase()}: Single 1 + Single 2 + Double, ketiga-tiga dimainkan. Setiap ahli bermain sekali sahaja (dua pemain single, dua lagi double). Setiap perlawanan: menang 3 markah, seri (1-1) 1 markah, kalah 0. Pemenang pertemuan = jumlah markah tertinggi. ${t.tieRule === 'next' ? 'Jika markah sama: beza set, kemudian jumlah mata.' : 'Jika markah sama di peringkat kumpulan: seri.'} Kedudukan kumpulan: jumlah markah, kemudian beza set, kemudian bersemuka. Kalah mati: jika markah sama, penentu beza set, kemudian jumlah mata.`
     : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu. Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.`);
-  if (!E.isMixer(t)) rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
+  if (!E.isMixer(t) && t.rankRule === 'sets' && t.groups.length) rules.push('Kedudukan kumpulan ditentukan mengikut turutan: (1) beza set (jumlah set menang tolak set kalah dalam semua pertemuan), (2) jumlah set menang, (3) mata pertemuan, (4) keputusan bersemuka, (5) beza mata permainan.');
+  if (E.thirdMatchOf(t) || (t.thirdMatch && t.format !== 'rr')) rules.push(`Tempat ketiga ditentukan melalui perlawanan antara dua pihak yang kalah di separuh akhir (${kf}), dimainkan sebelum perlawanan akhir.`);
+  if (!E.isMixer(t) && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
   const HS = E.HC_SCHEMES[t.hcMode];
   if (t.hcMode === 'manual') rules.push('Handicap (mata mula): angka dalam kurungan ialah mata yang diberi kepada pihak lawan, maksimum 5. Mata mula = beza antara angka kedua-dua pihak. Pihak dengan angka lebih rendah mula dengan mata tersebut pada setiap game.');
   else if (HS) {
@@ -3053,7 +3069,7 @@ function viewJadual(t) {
   const opts = [...t.groups.map(g => [g.name, t.format === 'rr' ? 'Liga' : `Kumpulan ${g.name}`]),
     ...(t.rounds.ko ? [['K', 'Kalah mati']] : []), ...(t.rounds.pool ? [['L', 'Pool kalah']] : []), ['ALL', 'Semua perlawanan']];
   if (!jdSel || !opts.some(o => o[0] === jdSel)) jdSel = opts[0][0];
-  const inSel = m => jdSel === 'ALL' || (jdSel === 'K' ? m.bracket === 'ko' : jdSel === 'L' ? m.bracket === 'pool' : m.stage === 'group' && m.group === jdSel);
+  const inSel = m => jdSel === 'ALL' || (jdSel === 'K' ? (m.bracket === 'ko' || m.bracket === 'p3') : jdSel === 'L' ? m.bracket === 'pool' : m.stage === 'group' && m.group === jdSel);
   const NS = E.lastSession(t), U = LV.umpirePlan(t);
   const rows = all.filter(inSel).filter(m => !jdSes || m.session === +jdSes)
     .sort((x, y) => (x.session || 999) - (y.session || 999) || String(x.table).localeCompare(String(y.table), 'ms', { numeric: true }));
@@ -3104,6 +3120,8 @@ function viewKnockout(t) {
     for (let r = t.rounds.ko; r >= 1; r--) {
       const ms = ko.filter(m => m.round === r).sort((x, y) => x.slot - y.slot);
       if (ms.length) h += `<div class="sess">${esc(E.roundName(t, 'ko', r))}</div>${ms.map(m => matchRow(t, m)).join('')}`;
+      const p3 = r === t.rounds.ko && E.thirdMatchOf(t);
+      if (p3 && p3.status !== 'bye' && (p3.a || p3.b)) h += `<div class="sess">🥉 Tempat Ketiga</div>${matchRow(t, p3)}`;
     }
     $app.insertAdjacentHTML('beforeend', `<div class="section-title">Keputusan kalah mati</div><div class="card mlist">${h}</div>`);
   }
@@ -3491,9 +3509,11 @@ function viewReport(t) {
     return `<tr><td>${esc(E.matchCode(m) || '')}</td><td class="l">${m.winner === m.a ? '<b>' + esc(E.pname(t, m.a)) + '</b>' : esc(E.pname(t, m.a))}</td><td><b>${E.tieScore(t, r).join('-')}</b></td><td class="l">${m.winner === m.b ? '<b>' + esc(E.pname(t, m.b)) + '</b>' : esc(E.pname(t, m.b))}</td><td class="l small">${esc(gamesTxt(m, t))}</td></tr>`; };
   const resTable = ms => ms.length ? `<div class="tw"><table class="rp"><thead><tr><th>Game</th><th class="l">${UNIT(t)}</th><th>Skor</th><th class="l">${UNIT(t)}</th><th class="l">Game</th></tr></thead><tbody>${ms.map(resRow).join('')}</tbody></table></div>` : '<p class="muted small">Belum ada keputusan.</p>';
   const ko = b => { const R = t.rounds[b]; if (!R) return ''; let h = '';
-    for (let r = 1; r <= R; r++) { const ms = played.filter(m => m.bracket === b && m.round === r).sort((x, y) => x.slot - y.slot); if (ms.length) h += `<h4>${esc(E.roundName(t, b, r))}</h4>${resTable(ms)}`; }
+    for (let r = 1; r <= R; r++) {
+      if (b === 'ko' && r === R) { const p3 = played.filter(m => m.bracket === 'p3'); if (p3.length) h += `<h4>🥉 Tempat Ketiga</h4>${resTable(p3)}`; }
+      const ms = played.filter(m => m.bracket === b && m.round === r).sort((x, y) => x.slot - y.slot); if (ms.length) h += `<h4>${esc(E.roundName(t, b, r))}</h4>${resTable(ms)}`; }
     return h ? `<h3>${b === 'ko' ? 'Keputusan Kalah Mati' : 'Keputusan Pool Kalah'}</h3>${h}` : ''; };
-  const chart = b => t.rounds[b] && played.some(m => m.bracket === b) ? `<div class="rp-bk"><h3>${b === 'ko' ? 'Carta Kalah Mati' : 'Carta Pool Kalah'}</h3>${bracketHtml(t, b, true)}</div>` : '';
+  const chart = b => t.rounds[b] && played.some(m => m.bracket === b) ? `<div class="rp-bk"><h3>${b === 'ko' ? 'Carta Kalah Mati' : 'Carta Pool Kalah'}</h3>${bracketHtml(t, b, true)}${b === 'ko' ? thirdBox(t, true) : ''}</div>` : '';
   const final = t.matches.find(m => m.bracket === 'ko' && m.round === t.rounds.ko);
   const body = `<div class="rp-head">${c.logos.map(s => `<img src="${esc(s)}" alt="">`).join('')}<div><h2>${esc(t.name)}</h2><div class="muted">${esc(c.name)}</div></div></div>
     <table class="rp-info"><tr><td>Tarikh</td><td>${(() => { const d = t.date ? new Date(t.date + 'T00:00') : null; return d && !isNaN(d) ? `${HARI[d.getDay()]}, ${esc(fmtDate(t.date))}` : esc(t.date || '-'); })()}${t.startTime ? `<br><small>${esc(E.sessionTime(t, 1))} – ${esc(E.sessionTime(t, (E.lastSession(t) || 1) + 1))}</small>` : ''}</td><td>Tempat</td><td>${esc(t.venue === 'X' ? (t.venueName || '-') : E.VENUES[t.venue] || '-')}</td></tr>

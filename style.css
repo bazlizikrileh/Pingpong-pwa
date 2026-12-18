@@ -909,3 +909,10 @@ body.tv .as-bar { display:none; }
 .tv-prog { position:absolute; left:0; right:0; top:0; height:3px; background:rgba(255,255,255,.08); overflow:hidden; }
 .tv-prog::after { content:''; position:absolute; inset:0; background:#ffb02e; transform-origin:left; transform:scaleX(var(--p, 0)); animation: tvProg calc(var(--d) * (1 - var(--p, 0))) linear forwards; }
 @keyframes tvProg { to { transform:scaleX(1); } }
+/* 🥉 perlawanan tempat ketiga di bawah carta kalah mati */
+.p3-box { margin:14px auto 4px; max-width:300px; }
+.p3-h { font-size:12px; font-weight:800; letter-spacing:.06em; color:#a0601a; margin-bottom:4px; }
+.p3-m { display:block; border:1.5px solid #e2b27a; border-radius:10px; overflow:hidden; background:var(--card, #fff); color:inherit; text-decoration:none; }
+.p3-r { display:flex; justify-content:space-between; gap:8px; padding:7px 10px; font-size:14px; }
+.p3-r + .p3-r { border-top:1px solid #f0dcc4; }
+.p3-r.win { background:#fff4e2; font-weight:800; }

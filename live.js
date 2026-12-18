@@ -18,7 +18,7 @@ const homeTable = (t, m) => {
 };
 const okey = m => m.stage === 'group'
   ? [m.tg ? 1 : 0, 0, m.px ? (m.session || 0) * 100 + (m.gi || 0) : m.gn || 0, 0, 0]
-  : [m.tg ? 1 : 0, 1, m.round || 0, m.bracket === 'ko' ? 0 : 1, m.slot || 0];
+  : [m.tg ? 1 : 0, 1, m.round || 0, m.bracket === 'ko' || m.bracket === 'p3' ? 0 : 1, m.slot || 0];
 const ocmp = (x, y) => { const a = okey(x), b = okey(y); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
 
 // Trio/kuartet di peringkat kalah mati: perlawanan (Single/Double) dalam pertemuan yang sama boleh dimainkan
