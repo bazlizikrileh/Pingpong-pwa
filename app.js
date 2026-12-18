@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.59.2';
+const VERSION = '3.59.3';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1698,7 +1698,7 @@ function rulesOf(t) {
   }
   if (!E.isMixer(t)) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
     : t.tieFormat === 'SSD' ? `Pertemuan ${E.teamWord(t).toLowerCase()}: Single 1 + Single 2 + Double, ketiga-tiga dimainkan. Setiap ahli bermain sekali sahaja (dua pemain single, dua lagi double). Setiap perlawanan: menang 3 markah, seri (1-1) 1 markah, kalah 0. Pemenang pertemuan = jumlah markah tertinggi. ${t.tieRule === 'next' ? 'Jika markah sama: beza set, kemudian jumlah mata.' : 'Jika markah sama di peringkat kumpulan: seri.'} Kedudukan kumpulan: jumlah markah, kemudian beza set, kemudian bersemuka. Kalah mati: jika markah sama, penentu beza set, kemudian jumlah mata.`
-    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu. Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.`);
+    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu. Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
   if (!E.isMixer(t) && t.rankRule === 'sets' && t.groups.length) rules.push('Kedudukan kumpulan ditentukan mengikut turutan: (1) beza set (jumlah set menang tolak set kalah dalam semua pertemuan), (2) beza mata permainan, (3) keputusan bersemuka (pertemuan sesama pihak yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka).');
   if (E.thirdMatchOf(t) || (t.thirdMatch && t.format !== 'rr')) rules.push(`Tempat ketiga ditentukan melalui perlawanan antara dua pihak yang kalah di separuh akhir (${kf}), dimainkan sebelum perlawanan akhir.`);
   if (!E.isMixer(t) && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
