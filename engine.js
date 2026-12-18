@@ -213,10 +213,24 @@ export function evaluateMatch(t, m) {
   else if (m.stage === 'group' && (isTeam(t) || drawOk)) o.draw = true;
   else if (o.sa !== o.sb) side = o.sa > o.sb ? 'a' : 'b';
   else if (o.pa !== o.pb) side = o.pa > o.pb ? 'a' : 'b';
+  else if ((side = h2hSide(t, m))) o.h2h = true;   // kalah mati: bersemuka di peringkat kumpulan (jika sekumpulan)
   else if (m.override === m.a || m.override === m.b) o.winner = m.override;
   else o.needsDecision = true;
   if (side) o.winner = side === 'a' ? m.a : m.b;
   return o;
+}
+
+// Penentu kalah mati selepas set & mata sama: keputusan pertemuan kedua-dua pihak di peringkat kumpulan
+// (menang/kalah; jika seri: set, kemudian mata dalam pertemuan itu). null = tiada pertemuan / masih sama.
+function h2hSide(t, m) {
+  if (m.stage === 'group' || !m.a || !m.b) return null;
+  const g = t.matches.find(x => x.stage === 'group' && x.status === 'done' && ((x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a)));
+  if (!g) return null;
+  const r = evaluateMatch(t, g), flip = g.a !== m.a;
+  let w = g.winner ? (g.winner === m.a ? 'a' : 'b') : null;
+  if (!w && r.sa !== r.sb) w = (r.sa > r.sb) !== flip ? 'a' : 'b';
+  if (!w && r.pa !== r.pb) w = (r.pa > r.pb) !== flip ? 'a' : 'b';
+  return w;
 }
 
 export function recordScore(t, matchId, rubberSets, extra = {}) {
