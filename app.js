@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.64.0';
+const VERSION = '3.64.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1722,12 +1722,16 @@ function rankingHtml(t, brief) {
 // ---------- Peraturan & panduan ----------
 // Kalah mati (bukan bracket cermin): ikut bilangan layak sebenar & kaedah kedudukan yang dipilih
 function koRuleText(t) {
-  const G = t.groups.length, q = Number(t.qualifyPerGroup) || 2, bt = Number(t.bestThirds) || 0, Q = G * q + bt;
-  const pow2 = n => n > 0 && (n & (n - 1)) === 0, sizes = new Set(t.groups.map(g => g.members.length));
+  // sebelum undian/kumpulan dijana: anggar daripada tetapan (bilangan kumpulan / saiz kumpulan)
+  const nU = t.participants.length || (E.isTeam(t) ? Math.floor((t.individuals || []).length / (Number(t.teamSize) || 3)) : E.usesDraw(t) ? Math.floor((t.individuals || []).length / 2) : 0);
+  const G = t.groups.length || (nU ? E.groupCount({ ...t, participants: Array(nU).fill(0) }) : 0);
+  const q = Number(t.qualifyPerGroup) || 2, bt = Number(t.bestThirds) || 0, Q = G * q + bt;
+  const pow2 = n => n > 0 && (n & (n - 1)) === 0, sizes = new Set(t.groups.length ? t.groups.map(g => g.members.length) : nU && G ? [Math.floor(nU / G), Math.ceil(nU / G)] : []);
+  const gn = i => (t.groups[i] && t.groups[i].name) || 'ABCDEFGH'[i];
   const crit = t.rankRule === 'sets' ? 'beza set, kemudian beza mata permainan' : 'mata, kemudian beza menang-kalah perlawanan, set dan mata permainan';
   const out = [];
   if (G) out.push(`${q === 1 ? 'Johan' : q === 2 ? 'Johan dan naib johan' : `${q} teratas`} setiap kumpulan layak ke kalah mati${bt ? `, bersama ${bt} tempat ketiga terbaik` : ''} (${Q} ${E.isTeam(t) ? E.teamWord(t).toLowerCase() : 'peserta'}).`);
-  if (G === 2 && q === 2 && !bt) out.push(`Separuh akhir: johan Kumpulan ${t.groups[0].name} lwn naib johan Kumpulan ${t.groups[1].name}, dan johan Kumpulan ${t.groups[1].name} lwn naib johan Kumpulan ${t.groups[0].name}. Pemenang separuh akhir bertemu di perlawanan akhir.`);
+  if (G === 2 && q === 2 && !bt) out.push(`Separuh akhir: johan Kumpulan ${gn(0)} lwn naib johan Kumpulan ${gn(1)}, dan johan Kumpulan ${gn(1)} lwn naib johan Kumpulan ${gn(0)}. Pemenang separuh akhir bertemu di perlawanan akhir.`);
   else {
     if (!pow2(Q)) out.push(`BYE diberi kepada johan kumpulan terbaik (ikut ${crit}).`);
     out.push('Johan dan naib johan dari kumpulan yang sama diletakkan di separuh bracket berbeza.');
