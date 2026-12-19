@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.60.0';
+const VERSION = '3.61.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -663,6 +663,7 @@ function settingsFormAll(t, locked) {
       <div data-show="ko"><label>Format kalah mati</label><select name="koFormat">${opt(setOpts, t.koFormat)}</select></div>
     </div>
     <div data-show="groups"><label>Susunan kedudukan kumpulan</label><select name="rankRule">${opt({ '': 'Mata pertemuan (menang 3, seri 1)', sets: 'Beza set (set menang − set kalah)' }, t.rankRule || '')}</select></div>
+    <label class="check" data-show="groups" style="margin-top:10px"><input type="checkbox" name="groupHalls" ${t.groupHalls ? 'checked' : ''}> <span>🏟️ <b>Setiap kumpulan di meja sendiri</b><br><small class="muted">Meja dibahagi sama rata mengikut kumpulan, cth. 2 kumpulan × 8 meja: Kumpulan A di Meja 1–4 (Balai B), Kumpulan B di Meja 5–8 (Balai C). Pengadil diambil dari kumpulan sendiri. Trio/kuartet: single & double boleh dimainkan serentak di meja kumpulan sendiri.</small></span></label>
     <label class="check" data-show="ko" style="margin-top:10px"><input type="checkbox" name="thirdMatch" ${t.thirdMatch ? 'checked' : ''}> <span>🥉 <b>Perlawanan tempat ketiga</b><br><small class="muted">Dua pihak yang kalah separuh akhir bertemu untuk tempat ketiga (dijadual sebelum akhir). Jika tidak ditanda: tempat ketiga bersama.</small></span></label>
     <label class="check" data-show="team" style="margin-top:10px"><input type="checkbox" name="splitKO" ${t.splitKO !== false ? 'checked' : ''}> <span>🏓 Kalah mati: <b>main serentak</b> jika ada meja kosong<br><small class="muted">Single dan Double dalam pertemuan yang sama boleh dimainkan di meja berlainan pada masa yang sama.</small></span></label>
     <label class="check" style="margin-top:10px"><input type="checkbox" name="liveAuto" ${t.liveAuto !== false ? 'checked' : ''}> <span>🎯 Jaga skor: <b>simpan / hantar automatik</b> bila perlawanan tamat<br><small class="muted">Jika tidak ditanda, penjaga skor perlu menekan butang Simpan / Hantar sendiri. Skor boleh sentiasa diisi manual di tab 📝 Keputusan.</small></span></label>
@@ -741,6 +742,7 @@ function readSettings(form, t) {
   t.groupFormat = v('groupFormat'); t.koFormat = v('koFormat'); if (form.liveAuto) t.liveAuto = form.liveAuto.checked; if (form.splitKO) t.splitKO = form.splitKO.checked;
   t.koMode = v('koMode'); t.pool = v('pool'); t.poolMode = v('poolMode');
   t.rankRule = v('rankRule') || '';
+  if (form.groupHalls) t.groupHalls = form.groupHalls.checked;
   if (form.thirdMatch) { const th = form.thirdMatch.checked; if (th !== !!t.thirdMatch) { if (t.rounds.ko) E.setThirdMatch(t, th); else t.thirdMatch = th; } }
   t.venue = v('venue'); t.numTables = Number(v('numTables')) || 0; t.venueName = v('venueName').trim();
   t.waEnabled = false;   // lapor skor melalui WhatsApp tidak lagi digunakan (PIN + jaga skor)
@@ -2537,6 +2539,11 @@ function blankMatrices(t) {
   }
   return out.join('');
 }
+// cth. "A: Meja 1–4 · B: Meja 5–8"
+function grpBlocksTxt(t) {
+  const T = LV.tableList(t), N = T.length;
+  return t.groups.map(g => { const b = E.groupBlock({ ...t, groupHalls: true }, { stage: 'group', group: g.name }, N); return b ? `${g.name}: Meja ${T[b[0]].k}${b[1] - b[0] > 1 ? '–' + T[b[1] - 1].k : ''}` : ''; }).filter(Boolean).join(' · ') || 'meja tidak cukup';
+}
 const kdTabs = t => [['pending', 'Belum tamat'], ['all', 'Semua'], ['mat', '🔢 Matriks'], ...(E.isTeam(t) ? [['lu', '📝 Susunan pemain']] : [])].map(([k, v]) => `<button class="pill-btn small ${_kdSel === k ? 'brand' : 'light'}" data-kd="${k}">${v}</button>`).join('');
 // ---- Susunan pemain dari kapten (awan) ----
 const LU_KEYS = t => { const ty = E.rubberTypes(t); let n = 0; return ty.map(x => x === 'D' ? ['d1', 'd2'] : [(++n === 1 ? 's' : 's' + n)]); };
@@ -3104,7 +3111,8 @@ function viewLive(t) {
     <div class="row" style="justify-content:space-between;margin-top:14px"><div class="section-title" style="margin:0">🟢 Sedang berlangsung <span class="muted small">(${live.length}/${T.length} meja)</span></div>
       ${edit && !allDone ? '<button class="pill-btn brand small" id="agih"><span class="dot"></span>▶️ Agih meja kosong</button>' : ''}</div>
     ${canAdmin(t) ? `<div class="row tb-set"><label>🏓 Meja digunakan</label><select id="ntSel">${opt({ 0: `Auto (${E.numTablesOf({ ...t, numTables: 0 })})`, 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8' }, t.numTables)}</select>
-      <select id="vnSel">${opt({ B: 'Balai B (1–4) · C (5–8)', C: 'Balai C (5–8)', X: t.venueName || 'Lain-lain' }, t.venue)}</select></div>` : ''}
+      <select id="vnSel">${opt({ B: 'Balai B (1–4) · C (5–8)', C: 'Balai C (5–8)', X: t.venueName || 'Lain-lain' }, t.venue)}</select>
+      ${t.groups.length > 1 && !E.isMixer(t) ? `<label class="check" style="margin:6px 0 0;width:100%"><input type="checkbox" id="ghSel" ${t.groupHalls ? 'checked' : ''}> <span>🏟️ Setiap kumpulan di meja sendiri <small class="muted">(${grpBlocksTxt(t)})</small></span></label>` : ''}</div>` : ''}
     ${allDone ? `<div class="notice">✅ Semua perlawanan telah tamat. Lihat keputusan dan ranking di tab ${t.format === 'rr' ? '📊 Liga' : '⚔️ Knockout'}.</div>`
       : !live.length ? `<p class="muted small">${cand.length ? 'Belum bermula. Penganjur tekan ▶️ Agih meja kosong untuk memulakan perlawanan.' : 'Tiada perlawanan sedia untuk dimainkan buat masa ini. Menunggu keputusan perlawanan lain.'}</p>` : ''}
     ${live.length ? halls.map(h => `${halls.length > 1 || h !== 'Balai B' ? `<div class="hall">${esc(h)}</div>` : ''}<div class="ttg">${T.filter(x => x.hall === h).map(tableCard).join('')}</div>`).join('') : ''}
@@ -3129,6 +3137,7 @@ function viewLive(t) {
   };
   const setTb = () => { t.numTables = Number(document.getElementById('ntSel').value) || 0; t.venue = document.getElementById('vnSel').value; E.planSchedule(t); save(t); toast(`${E.numTablesOf(t)} meja digunakan`); render(true); };
   ['ntSel', 'vnSel'].forEach(id => { const el = document.getElementById(id); if (el) el.onchange = setTb; });
+  { const gh = document.getElementById('ghSel'); if (gh) gh.onchange = () => { t.groupHalls = gh.checked; E.planSchedule(t); save(t); toast(gh.checked ? '🏟️ ' + grpBlocksTxt(t) : 'Kumpulan boleh guna mana-mana meja', 4000); render(true); }; }
   const ag = document.getElementById('agih');
   if (ag) ag.onclick = () => {
     const n = LV.allocate(t);

@@ -646,6 +646,15 @@ export function seedLabel(t, id) {
 // laluan 2 meja kosong ambil perlawanan tertunggak kumpulan lain. Tiada unit bermain dua kali
 // dalam sesi sama. Kalah mati selepas semua kumpulan; pusingan seterusnya selepas pusingan sebelumnya;
 // kalah mati utama didahulukan berbanding pool.
+// Setiap kumpulan di meja sendiri (t.groupHalls): meja dibahagi sama rata ikut susunan kumpulan
+// (cth. 2 kumpulan × 8 meja → A: meja 1–4, B: meja 5–8). Pulangkan [mula, akhir) indeks meja, atau null.
+export function groupBlock(t, m, N) {
+  if (!t.groupHalls || !m || m.stage !== 'group' || isMixer(t)) return null;
+  const G = t.groups.length, gi = t.groups.findIndex(g => g.name === m.group);
+  if (G < 2 || gi < 0 || N < G) return null;
+  const sz = Math.floor(N / G), lo = gi * sz;
+  return [lo, gi === G - 1 ? N : lo + sz];
+}
 export function planSchedule(t) {
   if (isMixer(t)) return; // jadual regu bertukar ditetapkan semasa jana pusingan
   const T = tablesOf(t), N = T.length;
@@ -657,8 +666,9 @@ export function planSchedule(t) {
     const busy = new Set(), used = new Array(N).fill(null);
     const free = m => !busy.has(m.a) && !busy.has(m.b);
     const take = (m, k) => { used[k] = m; busy.add(m.a); busy.add(m.b); m.session = s; m.table = T[k]; pending = pending.filter(x => x !== m); };
-    for (let k = 0; k < N; k++) { const m = pending.find(x => (x.gi ?? 0) % N === k && free(x)); if (m) take(m, k); }
-    for (let k = 0; k < N; k++) if (!used[k]) { const m = pending.find(free); if (m) take(m, k); }
+    const okT = (m, k) => { const b = groupBlock(t, m, N); return !b || (k >= b[0] && k < b[1]); };
+    if (!t.groupHalls) for (let k = 0; k < N; k++) { const m = pending.find(x => (x.gi ?? 0) % N === k && free(x)); if (m) take(m, k); }
+    for (let k = 0; k < N; k++) if (!used[k]) { const m = pending.find(x => free(x) && okT(x, k)); if (m) take(m, k); }
     if (!used.some(Boolean)) break;
   }
   const brk = ['ko', 'pool'].filter(b => t.rounds[b]);

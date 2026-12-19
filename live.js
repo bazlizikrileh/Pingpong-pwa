@@ -25,7 +25,9 @@ const ocmp = (x, y) => { const a = okey(x), b = okey(y); for (let i = 0; i < a.l
 // serentak di meja lain yang kosong. m.xt = { indeks perlawanan: meja }.
 let liveRiOf = () => null;   // indeks perlawanan yang sedang dijaga di meja utama (dari skor langsung), ditetapkan oleh app
 export const setLiveRi = f => { liveRiOf = f; };
-export const canSplit = (t, m) => E.isTeam(t) && m.stage !== 'group' && t.splitKO !== false && (m.rubbers || []).length > 1;
+export const canSplit = (t, m) => E.isTeam(t) && (m.stage !== 'group' || !!t.groupHalls) && t.splitKO !== false && (m.rubbers || []).length > 1;
+// Meja k dibenarkan untuk perlawanan m (kumpulan di meja sendiri)
+export const tableOk = (t, m, k) => { const T = tableList(t), b = E.groupBlock(t, m, T.length); if (!b) return true; const i = T.findIndex(x => x.k === k); return i >= b[0] && i < b[1]; };
 export const rubDone = (t, m, i) => !!(E.evaluateMatch(t, m).rubbers[i] || {}).complete;
 const away = (m, i) => !!m.xt && m.xt[i] != null;
 // Meja utama masih digunakan selagi ada perlawanan (bukan di meja lain) yang belum tamat
@@ -50,7 +52,7 @@ const here = (t, m) => !t.checkin || pl2(m).every(p => (t.present || {})[p]);
 const DEFER_MS = 5 * 60e3;
 const cool = m => m.tg && Date.now() - m.tg < DEFER_MS;
 function pick(t, k, cand, busy, used) {
-  const fr = m => !used.has(m) && !cool(m) && pl2(m).every(p => !busy.has(p)) && here(t, m);
+  const fr = m => !used.has(m) && !cool(m) && pl2(m).every(p => !busy.has(p)) && here(t, m) && tableOk(t, m, k);
   if (t.entryMode === 'mixer') {
     // Meja kosong diisi segera: utamakan pemain yang paling sedikit bermain (supaya ada rehat), kemudian susunan sesi
     const pc = {}; t.matches.forEach(m => { if (m.px && (m.status === 'done' || m.lt)) m.px.forEach(id => (pc[id] = (pc[id] || 0) + 1)); });
@@ -127,6 +129,7 @@ export function plan(t) {
     // agih sama rata: pertemuan yang paling sedikit meja tambahan didahulukan
     const nAway = m => Object.keys(m.xt || {}).filter(i => !rubDone(t, m, +i)).length + [...given].filter(g => g.startsWith(m.id + ':')).length;
     for (const m of ties.slice().sort((x, y) => nAway(x) - nAway(y))) {
+      if (!tableOk(t, m, k)) continue;
       // perlawanan yang sedang dijaga di meja utama (skor langsung) dan sebelumnya kekal di meja utama
       const cur = liveRiOf(t, m);
       let free = m.rubbers.map((_, i) => i).filter(i => !away(m, i) && !given.has(m.id + ':' + i) && !rubDone(t, m, i));
@@ -215,6 +218,7 @@ function chooseUmp(t, m, busy, U) {
   const c = (g ? g.members : []).filter(p => !pl2(m).includes(p) && !busy.has(p));
   if (c.includes(pr)) return pr;
   if (c.length) return c.sort((x, y) => (du[x] || 0) - (du[y] || 0))[0];
+  if (t.groupHalls) return '';   // kumpulan di balai berasingan: pengadil dari kumpulan sendiri sahaja
   const gDone = name => t.matches.every(x => x.stage !== 'group' || x.group !== name || isDone(x));
   const grpOf = id => (t.groups.find(x => x.members.includes(id)) || {}).name;
   const o = t.groups.filter(x => x.name !== m.group).flatMap(x => x.members).filter(p => !pl2(m).includes(p) && !busy.has(p));
