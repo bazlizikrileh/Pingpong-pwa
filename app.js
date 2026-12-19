@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.69.0';
+const VERSION = '3.69.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -3007,19 +3007,21 @@ async function viewKadSkor(t) {
     document.getElementById('kdPrint').onclick = () => window.print();
     return;
   }
-  const ms = t.matches.filter(m => m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye' && (_kdSel === 'all' || m.status !== 'done'))
+  // kalah mati: termasuk perlawanan yang pihaknya belum diketahui (Johan A lwn Naib B, Pemenang G21 …) supaya boleh dicetak awal
+  const ms = t.matches.filter(m => m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye' && (m.a && m.b || m.stage !== 'group') && (_kdSel === 'all' || m.status !== 'done'))
     .sort((x, y) => ((x.session || 999) - (y.session || 999)) || String(x.table || '').localeCompare(String(y.table || ''), 'ms', { numeric: true }));
-  const U = LV.umpirePlan(t);
+  const U = LV.umpirePlan(t), UT = LV.umpireTables(t);
   const c = clubOf(t), team = E.isTeam(t), base = appUrl(`t/${t.id}/m/`);
+  const nmOf = (m, k) => m[k] ? E.pname(t, m[k]) : `${sideTxt(t, m, k)}: ____________`;
   const card = m => {
-    const f = E.fmtFor(t, m.stage), cols = f.bo, h = !team ? E.handicapInfo(t, m.a, m.b) : null;
+    const f = E.fmtFor(t, m.stage), cols = f.bo, h = !team && m.a && m.b ? E.handicapInfo(t, m.a, m.b) : null;
     const grid = (i) => { const [an, bn] = rubberNames(t, m, i); return `<table class="ks-grid"><tr><th></th>${Array.from({ length: cols }, (_, k) => `<th>Set ${k + 1}</th>`).join('')}</tr>
-      <tr><td class="ks-n">${esc(team ? (an || E.pname(t, m.a) + ': ________________') : E.pname(t, m.a))}</td>${'<td></td>'.repeat(cols)}</tr>
-      <tr><td class="ks-n">${esc(team ? (bn || E.pname(t, m.b) + ': ________________') : E.pname(t, m.b))}</td>${'<td></td>'.repeat(cols)}</tr></table>`; };
+      <tr><td class="ks-n">${esc(team ? (an || (m.a ? E.pname(t, m.a) : sideTxt(t, m, 'a')) + ': ________________') : nmOf(m, 'a'))}</td>${'<td></td>'.repeat(cols)}</tr>
+      <tr><td class="ks-n">${esc(team ? (bn || (m.b ? E.pname(t, m.b) : sideTxt(t, m, 'b')) + ': ________________') : nmOf(m, 'b'))}</td>${'<td></td>'.repeat(cols)}</tr></table>`; };
     return `<div class="ks-card">
       <div class="ks-top"><div><b>${esc(t.name)}</b><br><span>${esc(c.short || '')} · ${esc(E.matchCode(m) || '')} · ${esc(E.stageLabel(t, m))}</span></div><img src="${K.qrDataURL(base + m.id, 120)}" alt=""></div>
-      <div class="ks-vs"><b>${esc(E.pname(t, m.a))}</b> <span>lwn</span> <b>${esc(E.pname(t, m.b))}</b></div>
-      <div class="ks-meta">${m.session ? `Sesi: <b>${m.session}</b> &nbsp; <b>${esc(tableTxt(t, m))}</b>${m.px ? '' : ' <small>(anggaran)</small>'} &nbsp; Masa: <b>${esc(E.sessionTime(t, m.session))}</b>${LV.umpireOf(t, m, U) ? ` &nbsp; Pengadil: <b>${esc(E.pname(t, LV.umpireOf(t, m, U)))}</b>` : ''}` : 'Meja: ______ &nbsp; Masa: ________'} &nbsp; Format: ${esc(f.label.replace(/ \(.*\)/, ''))}${h && h.n && !h.pending && !h.missing ? ` &nbsp; Handicap: <b>${esc(E.pname(t, h.to))}</b> mula ${h.n}-0` : ''}</div>
+      <div class="ks-vs"><b>${esc(m.a ? E.pname(t, m.a) : sideTxt(t, m, 'a'))}</b> <span>lwn</span> <b>${esc(m.b ? E.pname(t, m.b) : sideTxt(t, m, 'b'))}</b>${!m.a || !m.b ? ' <small class="muted">(isi nama bila diketahui)</small>' : ''}</div>
+      <div class="ks-meta">${m.session ? `Sesi: <b>${m.session}</b> &nbsp; <b>${esc(tableTxt(t, m))}</b>${m.px ? '' : ' <small>(anggaran)</small>'} &nbsp; Masa: <b>${esc(E.sessionTime(t, m.session))}</b>${umpLine(t, m, U, UT) ? ` &nbsp; <b>${esc(umpLine(t, m, U, UT))}</b>` : ''}` : 'Meja: ______ &nbsp; Masa: ________'} &nbsp; Format: ${esc(f.label.replace(/ \(.*\)/, ''))}${h && h.n && !h.pending && !h.missing ? ` &nbsp; Handicap: <b>${esc(E.pname(t, h.to))}</b> mula ${h.n}-0` : ''}</div>
       ${m.rubbers.map((_, i) => `${team ? `<div class="ks-rub">${esc(E.rubberLabel(t, i))}</div>` : ''}${grid(i)}`).join('')}
       <div class="ks-foot"><span>Pemenang: ______________________</span><span>Tandatangan pengadil: ______________</span></div>
     </div>`;
