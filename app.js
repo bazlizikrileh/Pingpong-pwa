@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.70.1';
+const VERSION = '3.70.2';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -3015,7 +3015,7 @@ async function viewKadSkor(t) {
       <p class="muted small">Matriks kosong untuk merekod keputusan secara manual jika internet atau telefon bermasalah.</p>
       <div class="row" style="gap:6px;margin-bottom:10px">${kdTabs(t)}
         <button class="pill-btn orange small" id="kdPrint"><span class="dot"></span>Cetak matriks</button></div></div>
-      ${html || '<p class="muted">Jana jadual dahulu.</p>'}`;
+      ${html ? `<style>@page { size: A4 landscape; margin: 10mm; }</style><div class="ks-land">${html}</div>` : '<p class="muted">Jana jadual dahulu.</p>'}`;
     $app.querySelectorAll('[data-kd]').forEach(b => (b.onclick = () => { _kdSel = b.dataset.kd; viewKadSkor(t); }));
     document.getElementById('kdPrint').onclick = () => window.print();
     return;

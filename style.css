@@ -952,3 +952,18 @@ body.tv .as-bar { display:none; }
 .ks-mat.team td.l { vertical-align:middle; white-space:normal; line-height:1.2; padding:3px 5px; } .ks-mat.team td.l small { font-size:9px; color:#444; }
 .ks-rs { display:flex; flex-direction:column; height:100%; } .ks-rs span { flex:1; border-bottom:1px dashed #999; text-align:left; padding:1px 3px; } .ks-rs span:last-child { border:0; }
 .ks-rs i { font-style:normal; font-size:9px; font-weight:800; color:#555; }
+
+/* matriks sandaran: landskap, petak besar untuk tulisan tangan */
+@media print {
+  .ks-land .ks-msheet { margin:0; }
+  .ks-land .ks-mh h3 { font-size:22px; }
+  .ks-land .ks-mat { font-size:13px; }
+  .ks-land .ks-mat th { height:9mm; }
+  .ks-land .ks-mat td { height:22mm; }
+  .ks-land .ks-mat.team td { height:30mm; }
+  .ks-land .ks-mat td.l { width:19%; font-size:14px; }
+  .ks-land .ks-mat.team td.l small { font-size:11px; }
+  .ks-land .ks-rs i { font-size:12px; }
+  .ks-land .ks-note { font-size:12px; }
+  .ks-land .ks-ko td { height:11mm; font-size:13px; }
+}
