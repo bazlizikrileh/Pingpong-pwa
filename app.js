@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.68.0';
+const VERSION = '3.68.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1956,7 +1956,7 @@ function scheduleMessage(t) {
 // 🎬 Video tutorial (sari kata + muzik, data contoh) — fail statik dalam /tutorial
 const TUTS = [
   { f: '4-pasang', title: 'Pasang app & notifikasi', who: 'Semua', len: '1:37', roles: ['penonton', 'peserta', 'pengadil'] },
-  { f: '1-saya', title: 'Pilih nama & notifikasi', who: 'Semua peserta', len: '0:50', roles: ['penonton', 'peserta', 'pengadil'] },
+  { f: '1-saya', title: 'Pilih nama & ikut pertandingan', who: 'Semua peserta', len: '0:44', roles: ['penonton', 'peserta', 'pengadil'] },
   { f: '2-jaga-skor', title: 'Pengadil jaga skor', who: 'Pengadil', len: '1:06', roles: ['pengadil', 'peserta'] },
   { f: '3-kapten', title: 'Kapten hantar susunan pemain', who: 'Kapten trio', len: '0:37', roles: ['peserta'], team: true },
 ];
