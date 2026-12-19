@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.63.1';
+const VERSION = '3.64.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -689,15 +689,18 @@ function settingsFormAll(t, locked) {
     </div>
     <div data-show="venueX"><label>Nama tempat</label><input name="venueName" value="${esc(t.venueName)}" placeholder="cth. Dewan Kelab Sukan HSAJB"></div>
 
+    <div class="section-title">Maklumat pertandingan</div>
+    <div class="grid2"><div><label>Yuran</label><input name="regFee" value="${esc(t.regFee || '')}" placeholder="cth. Percuma / RM10"></div>
+    <div><label>Had peserta</label><input name="regMax" maxlength="30" value="${esc(t.regMaxText || (t.regMax ? String(t.regMax) : ''))}" placeholder="cth. 16 / tiada had"></div></div>
+    <label>Hadiah (satu baris setiap tempat)</label><textarea name="prizes" rows="3" placeholder="Johan: RM100 + piala&#10;Naib johan: RM50&#10;Ketiga: Hadiah saguhati">${esc(t.prizes || '')}</textarea>
+    <label>Catatan</label><textarea name="regNote" rows="3" placeholder="cth. Terbuka untuk semua ahli KSAS">${esc(t.regNote || '')}</textarea>
+    <label>Syarat penyertaan (pilihan)</label><textarea name="regCond" maxlength="600" rows="3" placeholder="cth. Wanita sahaja / Staf HSAJB sahaja. Boleh tulis beberapa baris.">${esc(t.regCond || '')}</textarea>
+    <p class="muted small" style="margin:4px 0 0">Dipapar pada halaman pertandingan (ℹ️ Maklumat), poster, mesej WhatsApp dan halaman pendaftaran.</p>
+
     <div class="section-title">Pendaftaran peserta</div>
     <label class="check"><input type="checkbox" name="regOpen" ${t.regOpen ? 'checked' : ''}> Buka pendaftaran melalui pautan</label>
     ${t.regOpen && !regOn(t) ? '<p class="notice small" style="margin:4px 0 8px">🔒 Pendaftaran ditutup secara automatik kerana jadual telah dijana. Reset jadual untuk membukanya semula.</p>' : ''}
     <div data-show="reg">
-      <div class="grid2"><div><label>Yuran</label><input name="regFee" value="${esc(t.regFee || '')}" placeholder="cth. Percuma / RM10"></div>
-      <div><label>Had peserta</label><input name="regMax" maxlength="30" value="${esc(t.regMaxText || (t.regMax ? String(t.regMax) : ''))}" placeholder="cth. 16 / tiada had"></div></div>
-      <label>Hadiah (satu baris setiap tempat)</label><textarea name="prizes" rows="3" placeholder="Johan: RM100 + piala&#10;Naib johan: RM50&#10;Ketiga: Hadiah saguhati">${esc(t.prizes || '')}</textarea>
-      <label>Catatan</label><textarea name="regNote" rows="3" placeholder="cth. Terbuka untuk semua ahli KSAS">${esc(t.regNote || '')}</textarea>
-      <label>Syarat penyertaan (pilihan)</label><textarea name="regCond" maxlength="600" rows="3" placeholder="cth. Wanita sahaja / Staf HSAJB sahaja. Boleh tulis beberapa baris.">${esc(t.regCond || '')}</textarea>
       ${E.HC_SCHEMES[t.hcMode] ? `<label>Tahap dibenarkan</label><div class="lv-allow">${E.HC_SCHEMES[t.hcMode].levels.map(l => `<label class="check"><input type="checkbox" name="regLv" value="${l[0]}" ${!(t.regLevels || []).length || t.regLevels.includes(l[0]) ? 'checked' : ''}> ${esc(l[1])}</label>`).join('')}</div><p class="muted small" style="margin-top:0">Tanda semua = terbuka kepada semua tahap.</p>` : ''}
     </div>
 
@@ -1828,7 +1831,7 @@ function rulesHtml(t) {
     ${guideHtml(t)}
     <div class="card small"><b>Meja:</b> ${E.tablesOf(t).map(esc).join(', ')}<br>${t.date ? `<b>Tarikh:</b> ${esc(t.date)} · ` : ''}<b>Mula:</b> ${esc(E.sessionTime(t, 1))} · <b>Sesi:</b> ${t.sessionMin} minit</div>`;
 }
-function viewRules(t) { $app.innerHTML = section('Pertandingan', 'Peraturan') + rulesHtml(t); }
+function viewRules(t) { $app.innerHTML = section('Pertandingan', 'Peraturan') + infoCard(t) + rulesHtml(t); }
 function viewSetup(t) { viewSetupCore(t, 'tetapan'); }
 // Senarai semua individu (untuk tahap handicap)
 function personsOf(t) {
@@ -2311,9 +2314,19 @@ function viewPemain(t) {
   $app.insertAdjacentHTML('beforeend', `<details class="card fold" style="margin-top:14px"><summary>📜 Peraturan &amp; panduan peserta</summary>${rulesHtml(t)}</details>`);
 }
 // Tetapan untuk bukan admin: ringkasan maklumat pertandingan + peraturan
+// Kad maklumat pertandingan (yuran, hadiah, catatan, syarat) — dipapar walaupun pendaftaran ditutup
+function infoCard(t) {
+  const prizes = (t.prizes || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!t.regFee && !prizes.length && !t.regNote && !t.regCond) return '';
+  return `<div class="card info-card"><div class="section-title" style="margin-top:0">ℹ️ Maklumat pertandingan</div>
+    ${t.regFee ? `<p style="margin:0 0 8px">💳 <b>Yuran:</b> ${esc(t.regFee)}</p>` : ''}
+    ${prizes.length ? `<div class="i-prize">${prizes.map((p, i) => `<div><span>${['🥇', '🥈', '🥉'][i] || '🏅'}</span>${esc(p)}</div>`).join('')}</div>` : ''}
+    ${t.regNote ? `<p style="margin:8px 0 0;white-space:pre-line">📝 ${esc(t.regNote)}</p>` : ''}
+    ${t.regCond ? `<p class="small" style="margin:8px 0 0;white-space:pre-line"><b>⚠️ Syarat penyertaan:</b><br>${esc(t.regCond)}</p>` : ''}</div>`;
+}
 function infoHtml(t) {
   const f = E.SET_FORMATS;
-  return `${(t.attachments || []).length ? `<div class="card"><div class="section-title" style="margin-top:0">📎 Lampiran</div>${attachLinks(t)}</div>` : ''}
+  return `${infoCard(t)}${(t.attachments || []).length ? `<div class="card"><div class="section-title" style="margin-top:0">📎 Lampiran</div>${attachLinks(t)}</div>` : ''}
     <div class="card"><table class="rp-info">
       <tr><td>Tarikh</td><td>${esc(fmtDate(t.date) || '-')}</td></tr>
       <tr><td>Mula</td><td>${esc(E.sessionTime(t, 1))} · ${t.sessionMin} minit setiap sesi</td></tr>
@@ -3183,6 +3196,7 @@ function viewLive(t) {
       <select id="meSel"><option value="">— pilih nama anda —</option>${people.map(p => `<option value="${p.id}" ${p.id === me ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       ${me && ls.get('pingpong:meAuto:' + t.id) && !ls.get('pingpong:meSet:' + t.id) ? '<p class="muted small" style="margin:6px 0 0">✨ Dipilih automatik daripada pendaftaran anda. Tukar di atas jika salah.</p>' : ''}
       ${stTxt}${me ? `<div style="margin-top:8px">${notifBtn('🔔 Beritahu saya bila tiba giliran')}</div>` : ''}</div>
+    ${!t.matches.some(m => m.status === 'done') ? infoCard(t) : ''}
     <div class="row" style="justify-content:flex-end;margin-top:8px;gap:6px;flex-wrap:wrap">${edit ? `<a class="pill-btn brand small" href="#/t/${t.id}/status">📋 Status penganjur</a><a class="pill-btn light small" href="#/t/${t.id}/qr">🖨️ QR meja</a>${E.isTeam(t) && t.participants.length ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Pautan kapten</a>` : ''}` : ''}<a class="pill-btn light small" href="#/tv/${t.id}">📺 Mod TV</a></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><div class="section-title" style="margin:0">🟢 Sedang berlangsung <span class="muted small">(${live.length}/${T.length} meja)</span></div>
       ${edit && !allDone ? '<button class="pill-btn brand small" id="agih"><span class="dot"></span>▶️ Agih meja kosong</button>' : ''}</div>
