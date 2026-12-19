@@ -111,6 +111,9 @@ function planMixFast(t) {
   }
   return as;
 }
+// Trio/kuartet, main serentak: pertemuan baharu hanya bermula bila KEDUA-DUA meja dalam pasangan (1&2, 3&4 …) kosong;
+// perlawanan kedua dimainkan di meja pasangan sahaja (t.pairWait; lalai: ya)
+const pairWait = t => E.isTeam(t) && t.splitKO !== false && t.pairWait !== false;
 export function plan(t) {
   if (mixFast(t)) return planMixFast(t);
   const { occ, busy, cand } = liveState(t), used = new Set(), b = new Set(busy), as = [], xs = [], given = new Set();
@@ -133,10 +136,14 @@ export function plan(t) {
     put(m, k1);
     if (tableOk(t, m, k2)) away1(m, k2);
   }
+  const mate = k => { const i = idx(k), j = i % 2 ? i - 1 : i + 1; return TL[j] ? TL[j].k : null; };
+  const partnerBusy = k => { const q = mate(k); return q != null && taken.has(q); };
   TL.forEach(({ k }) => {
     if (taken.has(k)) return;
     const m = pick(t, k, cand, b, used);
-    if (m) put(m, k);
+    if (!m) return;
+    if (pairWait(t) && canSplit(t, m) && partnerBusy(k)) return;   // tunggu pasangan meja kosong
+    put(m, k);
   });
   // Meja yang masih kosong: pecahkan pertemuan trio/kuartet (perlawanan lain dimainkan serentak)
   const ties = [...Object.values(occ), ...as.map(x => x[0])].filter((m, i, A) => A.indexOf(m) === i && canSplit(t, m));
@@ -148,6 +155,7 @@ export function plan(t) {
     const dist = m => Math.abs(home(m) - idx(k));
     for (const m of ties.slice().sort((x, y) => nAway(x) - nAway(y) || dist(x) - dist(y))) {
       if (!tableOk(t, m, k)) continue;
+      if (pairWait(t) && mate(k) !== TL[home(m)]?.k) continue;   // perlawanan kedua hanya di meja pasangan
       // perlawanan yang sedang dijaga di meja utama (skor langsung) dan sebelumnya kekal di meja utama
       const cur = liveRiOf(t, m);
       let free = m.rubbers.map((_, i) => i).filter(i => !away(m, i) && !given.has(m.id + ':' + i) && !rubDone(t, m, i));

@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.1';
+const VERSION = '3.61.2';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -666,6 +666,7 @@ function settingsFormAll(t, locked) {
     <label class="check" data-show="groups" style="margin-top:10px"><input type="checkbox" name="groupHalls" ${t.groupHalls ? 'checked' : ''}> <span>🏟️ <b>Setiap kumpulan di meja sendiri</b><br><small class="muted">Meja dibahagi sama rata mengikut kumpulan, cth. 2 kumpulan × 8 meja: Kumpulan A di Meja 1–4 (Balai B), Kumpulan B di Meja 5–8 (Balai C). Pengadil diambil dari kumpulan sendiri. Trio/kuartet: single & double boleh dimainkan serentak di meja kumpulan sendiri.</small></span></label>
     <label class="check" data-show="ko" style="margin-top:10px"><input type="checkbox" name="thirdMatch" ${t.thirdMatch ? 'checked' : ''}> <span>🥉 <b>Perlawanan tempat ketiga</b><br><small class="muted">Dua pihak yang kalah separuh akhir bertemu untuk tempat ketiga (dijadual sebelum akhir). Jika tidak ditanda: tempat ketiga bersama.</small></span></label>
     <label class="check" data-show="team" style="margin-top:10px"><input type="checkbox" name="splitKO" ${t.splitKO !== false ? 'checked' : ''}> <span>🏓 Kalah mati: <b>main serentak</b> jika ada meja kosong<br><small class="muted">Single dan Double dalam pertemuan yang sama boleh dimainkan di meja berlainan pada masa yang sama.</small></span></label>
+    <label class="check" data-show="team" style="margin-top:10px"><input type="checkbox" name="pairWait" ${t.pairWait !== false ? 'checked' : ''}> <span>👥 <b>Tunggu kedua-dua meja kosong</b><br><small class="muted">Pertemuan baharu bermula serentak di sepasang meja (Meja 1 & 2, 3 & 4 …) hanya bila kedua-dua meja kosong, supaya satu pasukan bermain bersama.</small></span></label>
     <label class="check" style="margin-top:10px"><input type="checkbox" name="liveAuto" ${t.liveAuto !== false ? 'checked' : ''}> <span>🎯 Jaga skor: <b>simpan / hantar automatik</b> bila perlawanan tamat<br><small class="muted">Jika tidak ditanda, penjaga skor perlu menekan butang Simpan / Hantar sendiri. Skor boleh sentiasa diisi manual di tab 📝 Keputusan.</small></span></label>
     <label>Handicap</label><select name="hcMode">${opt({ off: 'Tiada', manual: 'Manual (0–5)', ksas: 'Tahap KSAS dalaman', kroni: 'Tahap Kroni Shell' }, t.hcMode || (t.handicap ? 'manual' : 'off'))}</select>
 
@@ -739,7 +740,7 @@ function readSettings(form, t) {
   t.sessionMin = Math.max(5, Number(v('sessionMin')) || 30);
   t.hcMode = v('hcMode'); t.handicap = t.hcMode !== 'off';
   t.tieRule = v('tieRule') || 'draw';
-  t.groupFormat = v('groupFormat'); t.koFormat = v('koFormat'); if (form.liveAuto) t.liveAuto = form.liveAuto.checked; if (form.splitKO) t.splitKO = form.splitKO.checked;
+  t.groupFormat = v('groupFormat'); t.koFormat = v('koFormat'); if (form.liveAuto) t.liveAuto = form.liveAuto.checked; if (form.splitKO) t.splitKO = form.splitKO.checked; if (form.pairWait) t.pairWait = form.pairWait.checked;
   t.koMode = v('koMode'); t.pool = v('pool'); t.poolMode = v('poolMode');
   t.rankRule = v('rankRule') || '';
   if (form.groupHalls) t.groupHalls = form.groupHalls.checked;
