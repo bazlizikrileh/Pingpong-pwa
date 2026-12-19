@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.8';
+const VERSION = '3.61.9';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1427,12 +1427,12 @@ function pnUnit(t, id) {
 function standingsTable(t, g) {
   const q = t.format === 'group_ko' ? t.qualifyPerGroup : 1;
   const poolN = t.format === 'group_ko' ? (t.pool === '34' ? 2 : t.pool === '3' ? 1 : 0) : 0;
-  const s = E.groupStandings(t, g.name), team = E.isTeam(t);
+  const s = E.groupStandings(t, g.name), team = E.isTeam(t), SR = t.rankRule === 'sets';
   const sign = n => (n > 0 ? '+' : '') + n;
-  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th title="Pertemuan dimainkan">P</th><th title="Menang">M</th>${team ? '<th title="Seri">S</th>' : ''}<th title="Kalah">K</th>${t.rankRule === 'sets' ? '<th>Set ± ▼</th><th>Mata ±</th>' : '<th>Mata</th><th>Set ±</th><th>Main ±</th>'}</tr></thead>
+  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th title="Pertemuan dimainkan">P</th>${SR ? '<th title="Set menang">M</th><th title="Set kalah">K</th><th>Set ± ▼</th><th>Mata ±</th>' : `<th title="Menang">M</th>${team ? '<th title="Seri">S</th>' : ''}<th title="Kalah">K</th><th>Mata</th><th>Set ±</th><th>Main ±</th>`}</tr></thead>
     <tbody>${s.map((r, i) => `<tr class="${i < q ? 'q' : i < q + poolN ? 'pq' : ''}"><td>${i + 1}</td><td class="l">${E.usesDraw(t) ? pnUnit(t, r.id) : pn(t, r.id)}</td>
-      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>
-    <p class="muted small st-key">P = ${team ? 'pertemuan' : 'perlawanan'} dimainkan · M = menang${team ? ' · S = seri' : ''} · K = kalah · Set ± = set menang tolak kalah · ${t.rankRule === 'sets' ? 'Mata ±' : 'Main ±'} = mata menang tolak kalah${t.rankRule === 'sets' ? '' : ' · Mata = mata kedudukan'}</p>`;
+      <td>${r.p}</td>${SR ? `<td>${r.sf}</td><td>${r.sa}</td><td><b>${sign(r.sf - r.sa)}</b></td>` : `<td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>`}${SR ? '' : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small st-key">${SR ? `P = ${team ? 'pertemuan' : 'perlawanan'} dimainkan · M = set menang · K = set kalah · Set ± = M tolak K · Mata ± = mata menang tolak kalah` : `P = ${team ? 'pertemuan' : 'perlawanan'} dimainkan · M = menang${team ? ' · S = seri' : ''} · K = kalah · Set ± = set menang tolak kalah · Main ± = mata menang tolak kalah · Mata = mata kedudukan`}</p>`;
 }
 function matrixHtml(t, g, noCap, pts) {
   const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name);
@@ -1562,7 +1562,7 @@ async function standingsImages(t) {
           c.fillStyle = '#1b2236'; c.font = `700 20px ${F}`; c.fillText(String(i + 1), x + 22, ry + 30);
           c.font = `600 20px ${F}`; c.fillText(fit(E.pname(t, r.id), cw - 300), x + 52, ry + 30);
           c.textAlign = 'center'; c.font = `700 19px JetBrains Mono, monospace`;
-          [r.w, r.l, (r.sf - r.sa > 0 ? '+' : '') + (r.sf - r.sa), t.rankRule === 'sets' ? (r.pf - r.pa > 0 ? '+' : '') + (r.pf - r.pa) : r.pts].forEach((v, k) => c.fillText(String(v), x + colX[k], ry + 30));
+          [t.rankRule === 'sets' ? r.sf : r.w, t.rankRule === 'sets' ? r.sa : r.l, (r.sf - r.sa > 0 ? '+' : '') + (r.sf - r.sa), t.rankRule === 'sets' ? (r.pf - r.pa > 0 ? '+' : '') + (r.pf - r.pa) : r.pts].forEach((v, k) => c.fillText(String(v), x + colX[k], ry + 30));
           c.textAlign = 'left';
         });
         // ---- matriks keputusan (baris = pemain, lajur = lawan; ikut susunan kedudukan) ----
