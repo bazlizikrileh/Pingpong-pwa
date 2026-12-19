@@ -740,7 +740,7 @@ table.rp-mx td.sets span { white-space:nowrap; display:inline-block; margin-righ
 .ks-mat td.d { background:#9ca3af; } .ks-mat th.x { background:#f1f5f9; }
 .ks-note { font-size:11px; color:#333; margin:6px 0 0; }
 .ks-ko { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:8px; } .ks-ko td { border-bottom:1px solid #999; padding:8px 4px; } .ks-ko td.c { text-align:center; color:#555; } .ks-msheet h4 { margin:10px 0 4px; }
-@media print { .ks-msheet { break-inside: avoid; border:none; padding:0; margin-bottom:10mm; } .ks-msheet.wide { break-before: page; break-after: page; } .ks-mat td.d, .ks-mat th.x { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; } }
+@media print { .ks-msheet { break-inside: avoid; border:none; padding:0; margin-bottom:10mm; } .ks-msheet + .ks-msheet { break-before: page; } .ks-msheet.wide { break-before: page; break-after: page; } .ks-mat td.d, .ks-mat th.x { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @page { size: A4; } }
 @media print { .ks-msheet.wide { page: wide; } @page wide { size: A4 landscape; margin: 10mm; } }
 /* Panduan peserta (gaya mesej) */
 .pg-sec { padding:10px 0; border-top:1px solid var(--line, #e5e7eb); }
