@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.66.0';
+const VERSION = '3.66.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1520,6 +1520,76 @@ function viewGroups(t) {
   document.getElementById('imgs').onclick = () => standingsImages(t);
 }
 
+// 🖼️ Gambar jadual (untuk group WhatsApp): ikut sesi, meja berpasangan, pengadil
+async function scheduleImage(t) {
+  const md = document.getElementById('modal');
+  md.innerHTML = '<div class="sheet"><p class="muted">Menyediakan gambar…</p></div>'; md.hidden = false;
+  try { await document.fonts.ready; } catch {}
+  const logos = await Promise.all(clubOf(t).logos.map(src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; })));
+  const U = LV.umpirePlan(t);
+  const ms = t.matches.filter(m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE' && m.session)
+    .sort((x, y) => x.session - y.session || String(x.table || '').localeCompare(String(y.table || ''), 'ms', { numeric: true }));
+  const rows = []; let ss = null, ko = false;
+  for (const m of ms) {
+    if (m.stage !== 'group' && !ko) { ko = true; rows.push({ k: 'ko' }); }
+    if (m.session !== ss) { ss = m.session; rows.push({ k: 's', s: ss }); }
+    rows.push({ k: 'm', m });
+  }
+  const W = 1080, F = 'Outfit, system-ui, sans-serif', RH = { s: 58, m: 78, ko: 64 };
+  const H = 210 + rows.reduce((a, r) => a + RH[r.k], 0) + 110;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const fit = (s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 1 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#0f1d3a'; c.fillRect(0, 0, W, 180); c.fillStyle = '#ff7a1a'; c.fillRect(0, 180, W, 6);
+  let lx = 30;
+  for (const lg of logos.filter(Boolean)) {
+    c.fillStyle = '#fff'; rr(lx, 30, 120, 120, 16); c.fill();
+    const k = Math.min(104 / lg.width, 104 / lg.height); c.drawImage(lg, lx + (120 - lg.width * k) / 2, 30 + (120 - lg.height * k) / 2, lg.width * k, lg.height * k); lx += 134;
+  }
+  const tx = lx + 12, d = t.date ? new Date(t.date + 'T00:00') : null;
+  c.fillStyle = '#fff'; c.font = `800 44px ${F}`; c.fillText('Jadual Perlawanan', tx, 78);
+  c.font = `600 28px ${F}`; c.fillText(fit(t.name, W - tx - 30), tx, 118);
+  const where = t.venue === 'X' ? t.venueName || '' : E.VENUES[t.venue] || '';
+  c.font = `400 21px ${F}`; c.fillStyle = '#c9d3e6'; c.fillText(fit([d && !isNaN(d) ? `${HARI[d.getDay()]}, ${fmtDate(t.date)}` : '', where].filter(Boolean).join(' · '), W - tx - 30), tx, 154);
+  let y = 206;
+  c.fillStyle = '#fff'; rr(24, y, W - 48, H - y - 90, 20); c.fill();
+  y += 8;
+  for (const r of rows) {
+    if (r.k === 'ko') {
+      c.fillStyle = '#0f1d3a'; rr(40, y + 12, W - 80, 44, 12); c.fill();
+      c.fillStyle = '#ffb02e'; c.font = `800 24px ${F}`; c.fillText('⚔  KALAH MATI', 60, y + 42);
+    } else if (r.k === 's') {
+      c.fillStyle = '#ff7a1a'; c.font = `800 26px ${F}`; c.fillText(`Sesi ${r.s}`, 52, y + 40);
+      c.fillStyle = '#5b6375'; c.font = `700 24px ${F}`; c.fillText(E.sessionTime(t, r.s), 160, y + 40);
+      c.fillStyle = '#eceef3'; c.fillRect(52, y + 52, W - 104, 2);
+    } else {
+      const m = r.m, u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
+      const lbl = m.stage === 'group' ? (t.groups.length > 1 ? `Kumpulan ${m.group}` : '') : E.roundName(t, m.bracket === 'p3' ? 'p3' : m.stage, m.round);
+      c.fillStyle = '#e8edf7'; rr(52, y + 12, 78, 40, 10); c.fill();
+      c.fillStyle = '#1d4ed8'; c.textAlign = 'center'; c.font = `800 22px ${F}`; c.fillText(E.matchCode(m) || '', 91, y + 40); c.textAlign = 'left';
+      c.fillStyle = '#1b2236'; c.font = `700 27px ${F}`;
+      const vs = `${sideTxt(t, m, 'a')}  lwn  ${sideTxt(t, m, 'b')}`;
+      c.fillText(fit(vs, 560), 150, y + 41);
+      c.fillStyle = '#0f1d3a'; c.font = `800 22px ${F}`; c.textAlign = 'right'; c.fillText(tableTxt(t, m), W - 52, y + 40); c.textAlign = 'left';
+      c.fillStyle = '#7a8193'; c.font = `500 19px ${F}`;
+      c.fillText(fit([lbl, u ? `Pengadil: ${E.pname(t, u)}` : ''].filter(Boolean).join('  ·  '), W - 220), 150, y + 68);
+      if (m.status === 'done') { c.fillStyle = '#16a34a'; c.font = `800 19px ${F}`; c.textAlign = 'right'; c.fillText('✓ Tamat', W - 52, y + 68); c.textAlign = 'left'; }
+    }
+    y += RH[r.k];
+  }
+  c.fillStyle = '#5b6375'; c.font = `500 19px ${F}`; c.fillText('Masa & meja ialah anggaran. Ikut tab Langsung dalam portal untuk meja sebenar.', 30, H - 52);
+  c.fillStyle = '#8a8f99'; c.font = `400 17px ${F}`; c.fillText('Dijana oleh Pingpong Portal · ' + appUrl(`t/${t.id}/langsung`).replace(/^https?:\/\//, ''), 30, H - 24);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const file = new File([blob], `jadual-${(t.name || 'pertandingan').replace(/[^\w-]+/g, '-').slice(0, 40)}.png`, { type: 'image/png' }), url = URL.createObjectURL(blob);
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🖼️ Gambar jadual</h3><button class="pill-btn light small" id="sjX">✕</button></div>
+    <img src="${url}" alt="Gambar jadual" style="width:100%;border-radius:12px;margin-top:10px">
+    <div class="row" style="gap:6px;margin-top:10px">${canShare ? '<button class="pill-btn small" style="background:#25d366;color:#fff" id="sjSh">📲 Kongsi ke WhatsApp</button>' : ''}<a class="pill-btn light small" href="${url}" download="${file.name}">⬇️ Muat turun</a></div>
+    ${canShare ? '' : '<p class="muted small" style="margin:6px 0 0">Muat turun gambar, kemudian hantar dalam group WhatsApp.</p>'}</div>`;
+  md.onclick = ev => { if (ev.target === md || ev.target.id === 'sjX') { md.hidden = true; md.innerHTML = ''; } };
+  const sh = document.getElementById('sjSh'); if (sh) sh.onclick = () => navigator.share({ files: [file], title: t.name, text: `Jadual · ${t.name}\n${appUrl(`t/${t.id}/langsung`)}` }).catch(() => {});
+}
 // 🖼️ Gambar keputusan undian (trio/regu + kumpulan) untuk dikongsi ke group WhatsApp
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-dimg]'); if (!b || !_cur) return;
@@ -3438,12 +3508,12 @@ document.addEventListener('keydown', e => { if (!document.body.classList.contain
 let jdSel = null, jdSes = '';
 function viewJadual(t) {
   const head = section('Jadual', 'Jadual Perlawanan') + (canEdit(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><a class="pill-btn light small" href="#/t/${t.id}/kadskor">🖨️ Kad skor bercetak (sandaran)</a>${E.isTeam(t) ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Borang susunan pemain</a>` : ''}</div>` : '')
-    + (t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px;gap:6px"><button type="button" class="pill-btn small" style="background:#25d366;color:#fff" id="jdWa">💬 Kongsi jadual ke WhatsApp</button><button type="button" class="pill-btn light small" id="jdCp">📋 Salin</button></div>` : '');
+    + (t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px;gap:6px"><button type="button" class="pill-btn small" style="background:#25d366;color:#fff" id="jdWa">🖼️ Gambar jadual (WhatsApp)</button><button type="button" class="pill-btn light small" id="jdCp">📋 Salin teks</button></div>` : '');
   const mxHead = E.isMixer(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><button class="pill-btn orange small" data-mxs="1"><span class="dot"></span>▶▶ Tonton undian semua sesi</button></div>` : '';
   const all = t.matches.filter(m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE');
   setTimeout(() => {
     const wa = document.getElementById('jdWa'), cp = document.getElementById('jdCp');
-    if (wa) wa.onclick = () => window.open(waLink(scheduleMessage(t)), '_blank');
+    if (wa) wa.onclick = () => scheduleImage(t);
     if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(scheduleMessage(t)); toast('Jadual disalin. Tampal di group WhatsApp.'); } catch { prompt('Salin jadual:', scheduleMessage(t)); } };
   }, 0);
   if (!all.length) { $app.innerHTML = head + `<div class="card"><p class="muted">Jadual belum dijana.${canAdmin(t) ? ' Jana kumpulan dan jadual di tab ⚙️ Tetapan.' : ''}</p></div>`; return; }
