@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.70.2';
+const VERSION = '3.70.3';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -2852,9 +2852,11 @@ function blankMatrices(t) {
   }
   const ko = t.matches.filter(m => m.stage !== 'group');
   if (ko.length) {
-    const rounds = [...new Set(ko.map(m => m.stage + ':' + m.round))];
+    const rk = m => m.stage + ':' + (m.bracket === 'p3' ? 'p3' : m.round);
+    const rounds = [...new Set(ko.sort((a, b) => (a.bracket === 'p3') - (b.bracket === 'p3') || a.round - b.round).map(rk))];
+    const fin = rounds.find(k => /:\d+$/.test(k) && ko.some(m => rk(m) === k && m.round === (t.rounds.ko || 0))); if (fin && rounds.includes('ko:p3')) { rounds.splice(rounds.indexOf('ko:p3'), 1); rounds.splice(rounds.indexOf(fin), 0, 'ko:p3'); }
     out.push(`<div class="ks-msheet">${head('Carta kalah mati', E.fmtFor(t, 'ko').label)}
-      ${rounds.map(k => { const ms = ko.filter(m => m.stage + ':' + m.round === k); return `<h4>${esc(E.roundName(t, ms[0].stage, ms[0].round))}</h4><table class="ks-ko">${ms.map(m => `<tr><td class="c">${esc(E.matchCode(m) || '')}</td><td>${m.a ? esc(E.pname(t, m.a)) : '____________________'}</td><td class="c">lwn</td><td>${m.b ? esc(E.pname(t, m.b)) : '____________________'}</td><td class="sc">Skor: ______</td><td>Pemenang: ______________</td></tr>`).join('')}</table>`; }).join('')}</div>`);
+      ${rounds.map(k => { const ms = ko.filter(m => rk(m) === k); return `<h4>${esc(E.roundName(t, ms[0].bracket === 'p3' ? 'p3' : ms[0].stage, ms[0].round))}</h4><table class="ks-ko">${ms.map(m => `<tr><td class="c">${esc(E.matchCode(m) || '')}</td><td>${m.a ? esc(E.pname(t, m.a)) : `<small>${esc(sideTxt(t, m, 'a'))}</small><br>____________________`}</td><td class="c">lwn</td><td>${m.b ? esc(E.pname(t, m.b)) : `<small>${esc(sideTxt(t, m, 'b'))}</small><br>____________________`}</td><td class="sc">Skor: ______</td><td>Pemenang: ______________</td></tr>`).join('')}</table>`; }).join('')}</div>`);
   }
   return out.join('');
 }
@@ -3015,7 +3017,9 @@ async function viewKadSkor(t) {
       <p class="muted small">Matriks kosong untuk merekod keputusan secara manual jika internet atau telefon bermasalah.</p>
       <div class="row" style="gap:6px;margin-bottom:10px">${kdTabs(t)}
         <button class="pill-btn orange small" id="kdPrint"><span class="dot"></span>Cetak matriks</button></div></div>
-      ${html ? `<style>@page { size: A4 landscape; margin: 10mm; }</style><div class="ks-land">${html}</div>` : '<p class="muted">Jana jadual dahulu.</p>'}`;
+      ${html ? `<style>@page { size: A4 portrait; margin: 10mm; }</style><div class="ks-land">${html}</div>` : '<p class="muted">Jana jadual dahulu.</p>'}`;
+    // cetak "landskap" pada kertas potret: kandungan diputar 90° (telefon Android sering abaikan tetapan landskap)
+    $app.querySelectorAll('.ks-land .ks-msheet').forEach(el => (el.innerHTML = `<div class="ks-rot">${el.innerHTML}</div>`));
     $app.querySelectorAll('[data-kd]').forEach(b => (b.onclick = () => { _kdSel = b.dataset.kd; viewKadSkor(t); }));
     document.getElementById('kdPrint').onclick = () => window.print();
     return;

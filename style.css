@@ -953,17 +953,20 @@ body.tv .as-bar { display:none; }
 .ks-rs { display:flex; flex-direction:column; height:100%; } .ks-rs span { flex:1; border-bottom:1px dashed #999; text-align:left; padding:1px 3px; } .ks-rs span:last-child { border:0; }
 .ks-rs i { font-style:normal; font-size:9px; font-weight:800; color:#555; }
 
-/* matriks sandaran: landskap, petak besar untuk tulisan tangan */
+/* matriks sandaran: "landskap" diputar 90° pada kertas A4 potret, petak besar untuk tulisan tangan */
 @media print {
-  .ks-land .ks-msheet { margin:0; }
-  .ks-land .ks-mh h3 { font-size:22px; }
-  .ks-land .ks-mat { font-size:13px; }
+  #app:has(.ks-land) { padding:0 !important; margin:0 !important; }
+  .ks-land .ks-msheet { position:relative; width:190mm; height:262mm; margin:0; padding:0; overflow:hidden; break-inside:avoid; }
+  .ks-land .ks-msheet + .ks-msheet { break-before:page; }
+  .ks-land .ks-rot { position:absolute; top:0; left:0; width:262mm; height:190mm; transform-origin:top left; transform:translateX(190mm) rotate(90deg); }
+  .ks-land .ks-mh h3 { font-size:24px; }
+  .ks-land .ks-mat { font-size:14px; }
   .ks-land .ks-mat th { height:9mm; }
-  .ks-land .ks-mat td { height:22mm; }
+  .ks-land .ks-mat td { height:24mm; }
   .ks-land .ks-mat.team td { height:30mm; }
-  .ks-land .ks-mat td.l { width:19%; font-size:14px; }
-  .ks-land .ks-mat.team td.l small { font-size:11px; }
-  .ks-land .ks-rs i { font-size:12px; }
-  .ks-land .ks-note { font-size:12px; }
-  .ks-land .ks-ko td { height:11mm; font-size:13px; }
+  .ks-land .ks-mat td.l { width:19%; font-size:15px; }
+  .ks-land .ks-mat.team td.l small { font-size:12px; }
+  .ks-land .ks-rs i { font-size:13px; }
+  .ks-land .ks-note { font-size:13px; }
+  .ks-land .ks-ko td { height:11mm; font-size:14px; }
 }
