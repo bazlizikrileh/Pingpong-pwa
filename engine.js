@@ -791,7 +791,12 @@ export function matrix(t, groupName) {
     if (!m) return null;
     const r = evaluateMatch(t, m), me = m.a === a;
     const [x, y] = tieScore(t, r), v = me ? [x, y] : [y, x];
-    if (isTeam(t) && t.rankRule === 'sets') return { v, win: v[0] > v[1], draw: v[0] === v[1] };
+    // trio/kuartet: skor set setiap perlawanan (Single / Double), dari sudut baris
+    const ty = rubberTypes(t), nS = ty.filter(z => z === 'S').length;
+    const rs = isTeam(t) ? r.rubbers.map(x => (me ? [x.wa, x.wb] : [x.wb, x.wa])) : null;
+    const rl = isTeam(t) ? ty.map((z, i) => z === 'D' ? 'D' : nS > 1 ? 'S' + ty.slice(0, i + 1).filter(q => q === 'S').length : 'S') : null;
+    if (isTeam(t) && t.rankRule === 'sets') return { v, win: v[0] > v[1], draw: v[0] === v[1], rs, rl };
+    if (rs) return { v, win: m.winner === a, draw: r.draw, rs, rl };
     return { v, win: m.winner === a, draw: r.draw };
   };
   return { ids, rows: ids.map(a => ids.map(b => (a === b ? 'self' : cell(a, b)))) };

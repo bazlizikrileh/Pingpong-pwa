@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.7';
+const VERSION = '3.61.8';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1084,30 +1084,49 @@ function matchRow(t, m, no) {
     : m.lt ? `<span class="mc-st on"><i class="pulse"></i>Meja ${m.lt}</span>`
     : has ? '<span class="mc-st on">Sedang dimainkan</span>'
     : `<span class="mc-st">${[m.table ? esc(m.table.replace(/ \(.*\)/, '')) : '', m.session ? esc(E.sessionTime(t, m.session)) : ''].filter(Boolean).join(' · ')}</span>`;
+  // trio/kuartet: satu baris bagi setiap perlawanan (Single / Double) di bawah nama pasukan
+  const tTypes = team ? E.rubberTypes(t) : [], dispCols = team ? [] : cols;
+  const rubLines = !team ? '' : (() => {
+    const any = m.rubbers.some((_, i) => setsOf(i).length) || (cur && cur.ri != null);
+    if (!any) return '';
+    const L = m.lineup || {};
+    let n = 0;
+    return `<div class="mc-rbs">${m.rubbers.map((_, i) => {
+      const D = tTypes[i] === 'D', k = D ? null : (++n === 1 ? 's' : 's' + n);
+      const who = sd => D ? [L[sd + 'd1'], L[sd + 'd2']].filter(Boolean).join(' & ') : L[sd + k] || '';
+      const wa = who('a'), wb = who('b');
+      const ss = setsOf(i), live = cur && cur.ri === i;
+      const a = ss.filter(([x, y]) => x > y).length, b = ss.filter(([x, y]) => y > x).length;
+      const games = ss.map(([x, y]) => `<span class="${x > y ? 'ga' : 'gb'}">${x}-${y}</span>`).join('') + (live ? `<span class="gcur"><i class="pulse"></i>${cur.g[0]}-${cur.g[1]}</span>` : '');
+      return `<div class="mc-rb${ghost ? ' gh' : ''}"><span class="mc-rl">${D ? 'D' : types1(t, i)}</span><span class="mc-rw">${wa || wb ? `${esc(wa || '—')} <i>lwn</i> ${esc(wb || '—')}` : esc(E.rubberLabel(t, i))}</span><span class="mc-rg">${games || '<span class="muted">—</span>'}</span><b class="mc-rr">${ss.length || live ? `${a}-${b}` : ''}</b></div>`;
+    }).join('')}</div>`;
+  })();
   const side = (id, src, mine, other, key) => {
-    const win = done && m.winner && m.winner === id;
+    const win = done && (team && t.rankRule === 'sets' ? mine > other : m.winner && m.winner === id);
     return `<div class="mc-r ${win ? 'w' : done ? 'l' : ''}">${sideAv(t, id)}${sideName(t, id, src)}
-      ${cols.map(c => `<span class="mc-g ${ghost ? 'gh' : ''} ${c.cur ? 'cur' : ''} ${!c.cur && c[key] !== '' && c[key] > c[key === 'a' ? 'b' : 'a'] ? 'gw' : ''}">${c[key]}</span>`).join('')}
+      ${dispCols.map(c => `<span class="mc-g ${ghost ? 'gh' : ''} ${c.cur ? 'cur' : ''} ${!c.cur && c[key] !== '' && c[key] > c[key === 'a' ? 'b' : 'a'] ? 'gw' : ''}">${c[key]}</span>`).join('')}
       <span class="mc-t ${ghost ? 'gh' : ''}">${has || done ? mine : ghostTot(key)}</span></div>`;
   };
   const ghostTot = key => {
     if (!ghost || !ghost.some(s => s.length)) return '';
-    const a = team ? cols.filter(c => !c.cur && c.a !== '' && c.a > c.b).length : cols.filter(c => !c.cur && c.a !== '' && c.a > c.b).length;
-    const b = team ? cols.filter(c => !c.cur && c.b !== '' && c.b > c.a).length : cols.filter(c => !c.cur && c.b !== '' && c.b > c.a).length;
+    const ts = team && t.rankRule === 'sets', sum = k => cols.reduce((x, c) => x + (!c.cur && c[k] !== '' ? +c[k] : 0), 0);
+    const a = ts ? sum('a') : cols.filter(c => !c.cur && c.a !== '' && c.a > c.b).length;
+    const b = ts ? sum('b') : cols.filter(c => !c.cur && c.b !== '' && c.b > c.a).length;
     return key === 'a' ? a : b;
   };
   const notes = [h && h.n ? `HC: ${esc(E.pname(t, h.to))} +${h.n}` : '',
     ls.get('pingpong:draft:' + m.id) && !done ? '<span class="draft">✏️ draf</span>' : '',
     ls.get('pingpong:sent:' + m.id) && !done ? '<span class="draft">⏳ menunggu pengesahan</span>' : '',
     _cur && pendingFor(_cur).some(x => x.matchId === m.id) ? '<span class="role-chip">🔔 skor dihantar</span>' : ''].filter(Boolean).join(' · ');
-  return `<a class="mc ${done ? 'done' : live ? 'live' : ''}" href="#/t/${t.id}/m/${m.id}" style="--cols:28px minmax(0,1fr) ${'24px '.repeat(cols.length)}40px">
+  return `<a class="mc ${done ? 'done' : live ? 'live' : ''}" href="#/t/${t.id}/m/${m.id}" style="--cols:28px minmax(0,1fr) ${'24px '.repeat(dispCols.length)}40px">
     <div class="mc-h"><span class="mc-code">${esc(no ?? (E.matchCode(m) || ''))}</span><span class="mc-ctx">${esc(ctx)}</span>${status}</div>
-    ${side(m.a, m.srcA, ta, tb, 'a')}${side(m.b, m.srcB, tb, ta, 'b')}
+    ${side(m.a, m.srcA, ta, tb, 'a')}${side(m.b, m.srcB, tb, ta, 'b')}${rubLines}
     ${ghost ? `<div class="mc-f gh-note">${liveOf(t, m) ? (liveDone(t, m, liveOf(t, m)) ? '🏁 Tamat di Jaga skor' : '<i class="pulse"></i> Sedang dijaga skor') : ''}${liveOf(t, m) ? ' · ' : ''}skor samar = belum disahkan</div>` : ''}
     ${notes ? `<div class="mc-f">${notes}</div>` : ''}
   </a>`;
 }
 
+const types1 = (t, i) => { const ty = E.rubberTypes(t); return ty.filter(x => x === 'S').length > 1 ? 'S' + ty.slice(0, i + 1).filter(x => x === 'S').length : 'S'; };
 // ---------- Pengesahan skor ----------
 const fmtRub = (t, rs) => rs.map((sets, i) => (rs.length > 1 ? E.rubberLabel(t, i) + ': ' : '') + sets.map(s => s.join('-')).join(', ')).join(' · ');
 function pendingCard(t, sub) {
@@ -1419,7 +1438,7 @@ function matrixHtml(t, g, noCap, pts) {
   const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name);
   if (t.rankRule === 'sets') pts = false;   // tiada mata pertemuan: lajur akhir = beza set
   return `<div class="tw"><table class="mx"><thead><tr><th class="l">${UNIT(t)}</th>${M.ids.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>${pts ? 'Mata' : 'Set ±'}</th></tr></thead><tbody>
-    ${M.ids.map((id, i) => { const r = st.find(x => x.id === id); const d = r.sf - r.sa; return `<tr><td class="l">${i + 1}. ${esc(E.pname(t, id))}</td>${M.rows[i].map(c => c === 'self' ? '<td class="self"></td>' : c ? `<td class="${c.win ? 'win' : ''}">${c.v[0]}-${c.v[1]}</td>` : '<td>·</td>').join('')}<td>${pts ? `<b>${r.pts}</b>` : `${d > 0 ? '+' : ''}${d}`}</td></tr>`; }).join('')}
+    ${M.ids.map((id, i) => { const r = st.find(x => x.id === id); const d = r.sf - r.sa; return `<tr><td class="l">${i + 1}. ${esc(E.pname(t, id))}</td>${M.rows[i].map(c => c === 'self' ? '<td class="self"></td>' : c ? `<td class="${c.win ? 'win' : ''}">${c.rs && c.rs.length > 1 ? `<span class="mx-rs">${c.rs.map((x, k) => `<span>${c.rl[k]} ${x[0]}-${x[1]}</span>`).join('')}</span>` : `${c.v[0]}-${c.v[1]}`}</td>` : '<td>·</td>').join('')}<td>${pts ? `<b>${r.pts}</b>` : `${d > 0 ? '+' : ''}${d}`}</td></tr>`; }).join('')}
   </tbody></table></div>${noCap ? '' : '<p class="muted small">Baca mengikut baris: skor set pemain di baris itu menentang pemain di lajur. Hijau = menang.</p>'}`;
 }
 function mixPlanText(t) {
