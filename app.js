@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.62.0';
+const VERSION = '3.62.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -3173,7 +3173,7 @@ function viewLive(t) {
     toast('🔓 Dilepaskan');
   }));
   const smode = document.getElementById('scoreMode');
-  if (smode) smode.onclick = e => { e.preventDefault(); ls.set('pingpong:scoremode:' + t.id, '1'); toast('Butang 🎯 Jaga skor dipaparkan. PIN acara diperlukan.', 3500); viewLive(t); };
+  if (smode) smode.onclick = e => { e.preventDefault(); ls.set('pingpong:scoremode:' + t.id, '1'); toast(t.noPin ? 'Butang 🎯 Jaga skor dipaparkan pada setiap meja.' : 'Butang 🎯 Jaga skor dipaparkan. PIN acara diperlukan.', 3500); viewLive(t); };
   document.getElementById('meSel').onchange = async e => {
     ls.set(meKey(t), e.target.value || null); ls.set('pingpong:meSet:' + t.id, '1');
     if (e.target.value && 'Notification' in window && Notification.permission === 'default' && ls.get('pingpong:notif') !== '0') await askNotif();
