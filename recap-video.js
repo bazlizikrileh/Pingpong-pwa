@@ -199,7 +199,7 @@ export function buildRecap(d) {
           c.fillStyle = GOLD; c.fillText(fit(c, g.name.toUpperCase(), W - 100, 30, 900, true), x0, y0 + 30);
           c.fillStyle = 'rgba(255,255,255,.55)';
           c.textAlign = 'center'; for (let j = 0; j < n; j++) c.fillText(fit(c, String(j + 1), cw, fs, 800), x0 + nameW + cw * j + cw / 2, y0 + 64);
-          c.fillStyle = GOLD; c.fillText(fit(c, 'MATA', ptsW, fs, 900), x0 + nameW + cw * n + ptsW / 2, y0 + 64); c.textAlign = 'left';
+          c.fillStyle = GOLD; c.fillText(fit(c, g.ptsLabel || 'MATA', ptsW, fs, 900), x0 + nameW + cw * n + ptsW / 2, y0 + 64); c.textAlign = 'left';
           c.globalAlpha = 1;
           g.rows.forEach((r, i) => {
             const q = ease((t - 0.95 - i * x.st) / 0.35); if (q <= 0) return;

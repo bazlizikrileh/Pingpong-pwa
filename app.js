@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.5';
+const VERSION = '3.61.6';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1410,12 +1410,13 @@ function standingsTable(t, g) {
   const poolN = t.format === 'group_ko' ? (t.pool === '34' ? 2 : t.pool === '3' ? 1 : 0) : 0;
   const s = E.groupStandings(t, g.name), team = E.isTeam(t);
   const sign = n => (n > 0 ? '+' : '') + n;
-  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th>P</th><th>M</th>${team ? '<th>S</th>' : ''}<th>K</th><th>Mata</th><th>${t.rankRule === 'sets' ? 'Set ± ▼' : 'Set ±'}</th><th>Main ±</th></tr></thead>
+  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th>P</th><th>M</th>${team ? '<th>S</th>' : ''}<th>K</th>${t.rankRule === 'sets' ? '<th>Set ± ▼</th><th>Mata ±</th>' : '<th>Mata</th><th>Set ±</th><th>Main ±</th>'}</tr></thead>
     <tbody>${s.map((r, i) => `<tr class="${i < q ? 'q' : i < q + poolN ? 'pq' : ''}"><td>${i + 1}</td><td class="l">${E.usesDraw(t) ? pnUnit(t, r.id) : pn(t, r.id)}</td>
-      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td>${r.pts}</td><td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>`;
+      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>`;
 }
 function matrixHtml(t, g, noCap, pts) {
   const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name);
+  if (t.rankRule === 'sets') pts = false;   // tiada mata pertemuan: lajur akhir = beza set
   return `<div class="tw"><table class="mx"><thead><tr><th class="l">${UNIT(t)}</th>${M.ids.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>${pts ? 'Mata' : 'Set ±'}</th></tr></thead><tbody>
     ${M.ids.map((id, i) => { const r = st.find(x => x.id === id); const d = r.sf - r.sa; return `<tr><td class="l">${i + 1}. ${esc(E.pname(t, id))}</td>${M.rows[i].map(c => c === 'self' ? '<td class="self"></td>' : c ? `<td class="${c.win ? 'win' : ''}">${c.v[0]}-${c.v[1]}</td>` : '<td>·</td>').join('')}<td>${pts ? `<b>${r.pts}</b>` : `${d > 0 ? '+' : ''}${d}`}</td></tr>`; }).join('')}
   </tbody></table></div>${noCap ? '' : '<p class="muted small">Baca mengikut baris: skor set pemain di baris itu menentang pemain di lajur. Hijau = menang.</p>'}`;
@@ -1533,7 +1534,7 @@ async function standingsImages(t) {
         c.fillStyle = '#0f1d3a'; c.font = `800 28px ${F}`; c.fillText(t.format === 'rr' ? 'Liga' : `Kumpulan ${g.name}`, x + 20, y + 44);
         c.font = `600 15px ${F}`; c.fillStyle = '#8a8f99';
         const colX = [cw - 220, cw - 160, cw - 100, cw - 40];
-        ['M', 'K', 'Set ±', 'Mata'].forEach((h, k) => { c.textAlign = 'center'; c.fillText(h, x + colX[k], y + 74); });
+        (t.rankRule === 'sets' ? ['M', 'K', 'Set ±', 'Mata ±'] : ['M', 'K', 'Set ±', 'Mata']).forEach((h, k) => { c.textAlign = 'center'; c.fillText(h, x + colX[k], y + 74); });
         c.textAlign = 'left';
         st.forEach((r, i) => {
           const ry = y + 84 + i * rowH;
@@ -1541,7 +1542,7 @@ async function standingsImages(t) {
           c.fillStyle = '#1b2236'; c.font = `700 20px ${F}`; c.fillText(String(i + 1), x + 22, ry + 30);
           c.font = `600 20px ${F}`; c.fillText(fit(E.pname(t, r.id), cw - 300), x + 52, ry + 30);
           c.textAlign = 'center'; c.font = `700 19px JetBrains Mono, monospace`;
-          [r.w, r.l, (r.sf - r.sa > 0 ? '+' : '') + (r.sf - r.sa), r.pts].forEach((v, k) => c.fillText(String(v), x + colX[k], ry + 30));
+          [r.w, r.l, (r.sf - r.sa > 0 ? '+' : '') + (r.sf - r.sa), t.rankRule === 'sets' ? (r.pf - r.pa > 0 ? '+' : '') + (r.pf - r.pa) : r.pts].forEach((v, k) => c.fillText(String(v), x + colX[k], ry + 30));
           c.textAlign = 'left';
         });
         // ---- matriks keputusan (baris = pemain, lajur = lawan; ikut susunan kedudukan) ----
@@ -1732,7 +1733,7 @@ function rulesOf(t) {
   }
   if (!E.isMixer(t)) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
     : t.tieFormat === 'SSD' ? `Pertemuan ${E.teamWord(t).toLowerCase()}: Single 1 + Single 2 + Double, ketiga-tiga dimainkan. Setiap ahli bermain sekali sahaja (dua pemain single, dua lagi double). Setiap perlawanan: menang 3 markah, seri (1-1) 1 markah, kalah 0. Pemenang pertemuan = jumlah markah tertinggi. ${t.tieRule === 'next' ? 'Jika markah sama: beza set, kemudian jumlah mata.' : 'Jika markah sama di peringkat kumpulan: seri.'} Kedudukan kumpulan: jumlah markah, kemudian beza set, kemudian bersemuka. Kalah mati: jika markah sama, penentu beza set, kemudian jumlah mata.`
-    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu.${t.rankRule === 'sets' ? ` ${/^F/.test(t.groupFormat) ? 'Semua set dimainkan dan s' : 'S'}etiap set yang dimenangi dikira untuk kedudukan kumpulan (mata pertemuan — menang 2-0: 3, seri 1-1: 1, kalah: 0 — dipaparkan sebagai rujukan sahaja).` : ' Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.'}${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
+    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu.${t.rankRule === 'sets' ? ` ${/^F/.test(t.groupFormat) ? 'Semua set dimainkan. ' : ''}Tiada sistem mata pertemuan: kedudukan kumpulan dikira daripada bilangan set menang/kalah dan mata menang/kalah.` : ' Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.'}${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
   if (!E.isMixer(t) && t.rankRule === 'sets' && t.groups.length) rules.push('Kedudukan kumpulan ditentukan mengikut turutan: (1) beza set (jumlah set menang tolak set kalah dalam semua pertemuan), (2) beza mata permainan, (3) keputusan bersemuka (pertemuan sesama pihak yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka).');
   if (E.thirdMatchOf(t) || (t.thirdMatch && t.format !== 'rr')) rules.push(`Tempat ketiga ditentukan melalui perlawanan antara dua pihak yang kalah di separuh akhir (${kf}), dimainkan sebelum perlawanan akhir.`);
   if (!E.isMixer(t) && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
@@ -3559,7 +3560,7 @@ function recapData(t) {
   else if (t.groups.length) out.groups = t.groups.map(g => {
     const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name), q = t.format === 'group_ko' ? t.qualifyPerGroup || 2 : 1;
     return { name: t.format === 'rr' ? 'Liga' : 'Kumpulan ' + g.name,
-      rows: M.ids.map((id, i) => ({ name: nm(id), pts: (st.find(r => r.id === id) || {}).pts || 0, q: i < q })),
+      rows: M.ids.map((id, i) => { const r = st.find(x => x.id === id) || {}; return { name: nm(id), pts: t.rankRule === 'sets' ? sgn((r.sf || 0) - (r.sa || 0)) : r.pts || 0, q: i < q }; }), ptsLabel: t.rankRule === 'sets' ? 'SET ±' : 'MATA',
       cells: M.rows.map(row => row.map(cl => cl === 'self' ? 'x' : cl ? { s: `${cl.v[0]}-${cl.v[1]}`, r: cl.draw ? 'd' : cl.win ? 'w' : 'l' } : null)) };
   });
   try {
