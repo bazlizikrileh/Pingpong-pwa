@@ -205,6 +205,23 @@ export function mixRestOf(t, s, U) {
 export function umpirePlan(t) {
   if (t.entryMode === 'mixer') return mixUmpPlan(t);
   const o = {};
+  // Jadual bersesi: pengadil mesti ahli kumpulan yang TIDAK bermain dalam sesi yang sama (dan belum mengadil sesi itu)
+  const gm = t.matches.filter(m => m.stage === 'group' && m.status !== 'bye');
+  if (gm.length && gm.every(m => m.session)) {
+    t.groups.forEach(g => {
+      const mem = g.members, du = {};
+      const ks = gm.filter(m => m.group === g.name).sort((a, b) => a.session - b.session || (a.gn || 0) - (b.gn || 0));
+      const inS = s => ks.filter(m => m.session === s);
+      for (const s of [...new Set(ks.map(m => m.session))]) {
+        const play = new Set(inS(s).flatMap(pl2)), nxt = new Set(inS(s + 1).flatMap(pl2)), used = new Set();
+        for (const m of inS(s)) {
+          const c = mem.filter(p => !play.has(p) && !used.has(p)).sort((x, y) => (du[x] || 0) - (du[y] || 0) || (nxt.has(x) - nxt.has(y)) || mem.indexOf(x) - mem.indexOf(y));
+          if (c[0]) { o[m.id] = c[0]; used.add(c[0]); du[c[0]] = (du[c[0]] || 0) + 1; }
+        }
+      }
+    });
+    return o;
+  }
   t.groups.forEach(g => {
     const mem = g.members, du = {};
     const ks = t.matches.filter(m => m.stage === 'group' && m.group === g.name && m.status !== 'bye').sort((a, b) => (a.gn || 0) - (b.gn || 0));
