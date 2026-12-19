@@ -233,6 +233,40 @@ export function umpirePlan(t) {
   });
   return o;
 }
+// Trio/kuartet serentak (sepasang meja): pengadil setiap MEJA (perlawanan), diambil daripada ahli pasukan yang rehat
+// dalam sesi itu. Jika ahli rehat tidak cukup, perlawanan Single dipilih secara rawak (tetap) untuk dikira sendiri.
+// Pulangkan { 'mid:ri': nama | '' }  ('' = tiada pengadil: pemain kira sendiri / tulis manual)
+const _hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+export function umpireTables(t) {
+  const o = {};
+  if (!E.isTeam(t) || t.splitKO === false || !t.groupHalls) return o;
+  const gm = t.matches.filter(m => m.stage === 'group' && m.status !== 'bye' && m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE');
+  if (!gm.length || !gm.every(m => m.session)) return o;
+  const types = E.rubberTypes(t);
+  for (const g of t.groups) {
+    const ks = gm.filter(m => m.group === g.name);
+    for (const s of [...new Set(ks.map(m => m.session))].sort((a, b) => a - b)) {
+      const ties = ks.filter(m => m.session === s).sort((a, b) => (a.gn || 0) - (b.gn || 0));
+      const play = new Set(ties.flatMap(pl2));
+      const rest = g.members.filter(p => !play.has(p));
+      const names = rest.flatMap(id => ((E.pobj(t, id) || {}).members || []).map(n => ({ n, id })));
+      const slots = ties.flatMap(m => types.map((ty, ri) => ({ m, ri, ty })));
+      let need = slots.length - names.length;
+      const self = new Set();
+      if (need > 0) {
+        // pilih Single secara rawak (tetap mengikut id), kemudian Double jika masih tidak cukup
+        const order = [...slots].sort((a, b) => (a.ty === 'S' ? 0 : 1) - (b.ty === 'S' ? 0 : 1) || (_hash(a.m.id + a.ri + s) % 97) - (_hash(b.m.id + b.ri + s) % 97));
+        for (const x of order) { if (need-- <= 0) break; self.add(x.m.id + ':' + x.ri); }
+      }
+      // ahli trio yang sama menjaga pertemuan yang sama bila boleh
+      let k = 0;
+      for (const x of slots) { const key = x.m.id + ':' + x.ri; o[key] = self.has(key) ? '' : (names[k++] || { n: '' }).n; }
+    }
+  }
+  return o;
+}
+// teks pengadil satu perlawanan (trio): "Ali" atau "kira sendiri"
+export const umpTxt = (UT, m, ri) => { const k = m.id + ':' + ri; return k in UT ? (UT[k] || '') : null; };
 export function umpireOf(t, m, U) {
   if (!m || m.stage !== 'group') return '';
   if (m.lt && m.ump) return m.ump;

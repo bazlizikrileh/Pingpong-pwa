@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.68.3';
+const VERSION = '3.69.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1520,8 +1520,20 @@ function viewGroups(t) {
   document.getElementById('imgs').onclick = () => standingsImages(t);
 }
 
+// Teks pengadil untuk jadual: trio serentak → setiap meja (S/D) atau "kira sendiri"
+function umpLine(t, m, U, UT) {
+  if (m.stage !== 'group') return '';
+  const ty = E.rubberTypes(t);
+  if (UT && LV.umpTxt(UT, m, 0) != null) {
+    let n = 0;
+    return 'Pengadil ' + ty.map((x, i) => { const v = LV.umpTxt(UT, m, i); return `${x === 'D' ? 'D' : ty.filter(z => z === 'S').length > 1 ? 'S' + (++n) : 'S'}: ${v || 'kira sendiri ✍️'}`; }).join(' · ');
+  }
+  const u = LV.umpireOf(t, m, U);
+  return u ? `Pengadil: ${E.pname(t, u)}` : '';
+}
 // 🖼️ Gambar jadual (untuk group WhatsApp): ikut sesi, meja berpasangan, pengadil
 async function scheduleImage(t) {
+  const UT = LV.umpireTables(t);
   const md = document.getElementById('modal');
   md.innerHTML = '<div class="sheet"><p class="muted">Menyediakan gambar…</p></div>'; md.hidden = false;
   try { await document.fonts.ready; } catch {}
@@ -1563,7 +1575,7 @@ async function scheduleImage(t) {
       c.fillStyle = '#ff7a1a'; c.font = `800 26px ${F}`; c.fillText(`Sesi ${r.s}`, 52, y + 40);
       c.fillStyle = '#eceef3'; c.fillRect(52, y + 52, W - 104, 2);
     } else {
-      const m = r.m, u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
+      const m = r.m, ul = umpLine(t, m, U, UT);
       const lbl = m.stage === 'group' ? (t.groups.length > 1 ? `Kumpulan ${m.group}` : '') : E.roundName(t, m.bracket === 'p3' ? 'p3' : m.stage, m.round);
       c.fillStyle = '#e8edf7'; rr(52, y + 12, 78, 40, 10); c.fill();
       c.fillStyle = '#1d4ed8'; c.textAlign = 'center'; c.font = `800 22px ${F}`; c.fillText(E.matchCode(m) || '', 91, y + 40); c.textAlign = 'left';
@@ -1572,7 +1584,7 @@ async function scheduleImage(t) {
       c.fillText(fit(vs, 560), 150, y + 41);
       c.fillStyle = '#0f1d3a'; c.font = `800 22px ${F}`; c.textAlign = 'right'; c.fillText(tableTxt(t, m), W - 52, y + 40); c.textAlign = 'left';
       c.fillStyle = '#7a8193'; c.font = `500 19px ${F}`;
-      c.fillText(fit([lbl, u ? `Pengadil: ${E.pname(t, u)}` : ''].filter(Boolean).join('  ·  '), W - 220), 150, y + 68);
+      c.fillText(fit([lbl, ul].filter(Boolean).join('  ·  '), W - 220), 150, y + 68);
       if (m.status === 'done') { c.fillStyle = '#16a34a'; c.font = `800 19px ${F}`; c.textAlign = 'right'; c.fillText('✓ Tamat', W - 52, y + 68); c.textAlign = 'left'; }
     }
     y += RH[r.k];
@@ -1932,7 +1944,7 @@ function scheduleMessage(t) {
   const d = t.date ? new Date(t.date + 'T00:00') : null, team = E.isTeam(t);
   const when = [d && !isNaN(d) ? `${HARI[d.getDay()]}, ${fmtDate(t.date)}` : '', t.startTime ? E.sessionTime(t, 1) : ''].filter(Boolean).join(' · ');
   const where = t.venue === 'X' ? t.venueName || '' : E.VENUES[t.venue] || '';
-  const U = LV.umpirePlan(t);
+  const U = LV.umpirePlan(t), UT = LV.umpireTables(t);
   const L = [`🏓 *${t.name}*`, '*JADUAL PERLAWANAN*', [when && '📅 ' + when, where && '📍 ' + where].filter(Boolean).join('\n'), ''];
   if (E.usesDraw(t) && t.participants.length && !E.isMixer(t)) {
     L.push(`👥 *Senarai ${UNIT(t).toLowerCase()}*`);
@@ -1946,9 +1958,9 @@ function scheduleMessage(t) {
   for (const m of ms) {
     if (m.stage !== 'group' && !ko) { ko = true; L.push('', '⚔️ *KALAH MATI*'); }
     if (m.session !== ss) { ss = m.session; L.push(`\n🕘 *Sesi ${ss}*`); }
-    const u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
+    const ul = umpLine(t, m, U, UT);
     const lbl = m.stage === 'group' ? (t.groups.length > 1 ? `Kump ${m.group}` : '') : E.roundName(t, m.bracket === 'p3' ? 'p3' : m.stage, m.round);
-    L.push(`${E.matchCode(m) || ''} · ${tableTxt(t, m)}${lbl ? ' · ' + lbl : ''}\n   ${sideTxt(t, m, 'a')} lwn ${sideTxt(t, m, 'b')}${m.status === 'done' ? ' ✅' : ''}${u ? `\n   _Pengadil: ${E.pname(t, u)}_` : ''}`);
+    L.push(`${E.matchCode(m) || ''} · ${tableTxt(t, m)}${lbl ? ' · ' + lbl : ''}\n   ${sideTxt(t, m, 'a')} lwn ${sideTxt(t, m, 'b')}${m.status === 'done' ? ' ✅' : ''}${ul ? `\n   _${ul}_` : ''}`);
   }
   L.push('', '📌 Meja ialah anggaran. Ikut tab 🟢 Langsung untuk meja sebenar.', `🔗 ${appUrl(`t/${t.id}/langsung`)}`);
   return L.join('\n').replace(/\n{3,}/g, '\n\n');
@@ -3378,7 +3390,7 @@ function viewLive(t) {
   const head = section('Langsung', 'Sedang Berlangsung');
   if (store.isCloud(t.id)) cloud.watchLive(t.id);
   if (!t.matches.length) { $app.innerHTML = head + '<div class="card"><p class="muted">Belum ada perlawanan untuk dipaparkan. Kumpulan dan jadual perlu dijana dahulu.</p></div>'; return; }
-  const { live, occ, xr, cand } = LV.liveState(t), nx = LV.nextUp(t), U = LV.umpirePlan(t), edit = canEdit(t);
+  const { live, occ, xr, cand } = LV.liveState(t), nx = LV.nextUp(t), U = LV.umpirePlan(t), UT = LV.umpireTables(t), edit = canEdit(t);
   const me = ls.get(meKey(t)) || '', st = LV.myStatus(t, me);
   const playable = t.matches.filter(m => m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye');
   const allDone = playable.length && playable.every(m => m.status === 'done');
@@ -3395,11 +3407,12 @@ function viewLive(t) {
   const tableCard = ({ k }) => {
     const m = occ[k], ri = xr[k], lid = m ? m.id + (ri != null ? '~' + ri : '') : '', u = m && ri == null ? LV.umpireOf(t, m, U) : '', mine = m && me && ((m.px ? m.px.includes(me) : m.a === me || m.b === me) || u === me);
     const x = m ? liveOf(t, m, lid) : null, iUmp = m && me && u === me;
+    const rix = m ? (ri != null ? ri : m.rubbers.findIndex((_, i) => !(m.xt && m.xt[i] != null))) : 0, ut = m && m.stage === 'group' ? LV.umpTxt(UT, m, Math.max(0, rix)) : null;
     const rl = m && E.isTeam(t) && (ri != null || m.xt) ? ` · <b>${ri != null ? esc(E.rubberLabel(t, ri)) : m.rubbers.map((_, i) => i).filter(i => !(m.xt && m.xt[i] != null)).map(i => esc(E.rubberLabel(t, i))).join(' + ')}</b>` : '';
     return `<div class="tt${mine ? ' me' : ''}${m ? '' : ' free'}${x ? ' on' : ''}"><div class="tt-h"><b>MEJA ${k}</b>${m ? `<small>${x ? `<span class="lv-dot"></span> <b class="lv-set">${setTag(t, x, m)}</b>${liveAgo(x)} · ` : ''}${esc(E.matchCode(m) || '')} · ${esc(E.stageLabel(t, m))}${rl}</small>` : ''}</div>
       ${m ? `<a class="tt-top${x ? ' live' : ''}" href="#/t/${t.id}/m/${m.id}">${x && x.sw ? courtSide(t, m, 1, x) : courtSide(t, m, 0, x)}<div class="tt-net"></div>${x && x.sw ? courtSide(t, m, 0, x) : courtSide(t, m, 1, x)}</a>
         ${x && edit ? `<div class="lv-by2">🎯 Dijaga oleh <b>${esc(x.by || 'tanpa nama')}</b><button type="button" class="pill-btn small light" data-rel="${lid}">🔓 Lepaskan</button></div>` : ''}
-        ${u ? `<div class="tt-u">🟣 Pengadil: <b>${esc(E.pname(t, u))}</b></div>` : ''}
+        ${ut != null ? (ut ? `<div class="tt-u">🟣 Pengadil: <b>${esc(ut)}</b></div>` : '<div class="tt-u">✍️ Tiada pengadil: pemain kira sendiri / tulis manual</div>') : u ? `<div class="tt-u">🟣 Pengadil: <b>${esc(E.pname(t, u))}</b></div>` : ''}
         ${scoreMode(t) || iUmp ? `<div class="row tt-act"><a class="pill-btn small ${x ? 'light' : 'orange'}" href="#/t/${t.id}/ls/${lid}">🎯 Jaga skor</a>${edit && ri == null ? `<button class="pill-btn small light" data-tgh="${m.id}" title="Tangguh">⏸️ Tangguh</button>` : ''}</div>` : ''}`
       : '<div class="tt-top tt-empty"><div>Meja kosong</div></div>'}
       ${nx[k] ? `<div class="tt-n">⏭️ Bersedia: ${vsTxt(t, nx[k])}</div>` : ''}</div>`;
