@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.69.1';
+const VERSION = '3.69.2';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -2961,22 +2961,27 @@ function lineupSlips(t) {
   const types = E.rubberTypes(t), c = clubOf(t), U = LV.umpirePlan(t);
   const cols = types.map((x, i) => x === 'D' ? 'Double' : (types.filter(y => y === 'S').length > 1 ? `Single ${types.slice(0, i + 1).filter(y => y === 'S').length}` : 'Single'));
   const need = types.map(x => x === 'D' ? 2 : 1);
-  const ms = t.matches.filter(m => m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye' && m.status !== 'done')
+  // kalah mati: slip kosong (nama trio & ahli ditulis tangan) bagi pihak yang belum diketahui
+  const ms = t.matches.filter(m => m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye' && m.status !== 'done' && (m.a && m.b || m.stage !== 'group'))
     .sort((x, y) => ((x.session || 999) - (y.session || 999)) || String(x.table || '').localeCompare(String(y.table || ''), 'ms', { numeric: true }));
-  const slip = (m, me, op) => {
-    const P = E.pobj(t, me) || { members: [] };
-    const mem = P.members.length ? P.members : ['', '', ''];
+  const sz = Number(t.teamSize) || 3;
+  const slip = (m, k) => {
+    const me = m[k], op = m[k === 'a' ? 'b' : 'a'];
+    const P = (me && E.pobj(t, me)) || { members: [] };
+    const mem = P.members.length ? P.members : Array(sz).fill('');
+    const meTxt = me ? esc(E.pname(t, me)) : `${esc(sideTxt(t, m, k))}: <span class="lu-line"></span>`;
+    const opTxt = op ? esc(E.pname(t, op)) : esc(sideTxt(t, m, k === 'a' ? 'b' : 'a'));
     return `<div class="ks-card lu-slip">
       <div class="ks-top"><div><b>📝 Borang susunan pemain</b><br><span>${esc([t.name, c.short].filter(Boolean).join(" · "))}</span></div><div class="lu-code">${esc(E.matchCode(m) || '')}</div></div>
       <div class="ks-meta">${esc(E.stageLabel(t, m))}${m.session ? ` · Sesi <b>${m.session}</b> · <b>${esc(tableTxt(t, m))}</b> · ${esc(E.sessionTime(t, m.session))}` : ''}</div>
-      <div class="ks-vs"><b>${esc(E.pname(t, me))}</b> <span>lwn ${esc(E.pname(t, op))}</span></div>
+      <div class="ks-vs"><b>${meTxt}</b> <span>lwn ${opTxt}</span></div>
       <table class="ks-grid lu-grid"><tr><th class="l">Pemain</th>${cols.map((h, i) => `<th>${h}<br><small>(${need[i]} orang)</small></th>`).join('')}</tr>
-        ${mem.map(n => `<tr><td class="ks-n">${esc(n) || '&nbsp;'}</td>${cols.map(() => '<td><span class="lu-box"></span></td>').join('')}</tr>`).join('')}</table>
+        ${mem.map(n => `<tr><td class="ks-n">${esc(n) || '<span class="lu-line w"></span>'}</td>${cols.map(() => '<td><span class="lu-box"></span></td>').join('')}</tr>`).join('')}</table>
       <div class="lu-note">Tandakan ✓ pemain bagi setiap perlawanan. Serahkan kepada pengadil sebelum pertemuan bermula; susunan tidak boleh ditukar selepas diserahkan.</div>
       <div class="ks-foot"><span>Kapten: ______________________</span><span>Masa serah: ________</span></div>
     </div>`;
   };
-  return ms.map(m => slip(m, m.a, m.b) + slip(m, m.b, m.a)).join('');
+  return ms.map(m => slip(m, 'a') + slip(m, 'b')).join('');
 }
 async function viewKadSkor(t) {
   const K = await import('./poster-kit.js');

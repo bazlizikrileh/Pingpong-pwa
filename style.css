@@ -945,3 +945,5 @@ body.tv .as-bar { display:none; }
 .tut-sheet video { width:100%; max-height:72vh; border-radius:12px; background:#000; margin-top:10px; }
 
 .i-prize { display:grid; gap:4px; font-size:14px; } .i-prize div { display:flex; gap:8px; align-items:baseline; }
+
+.lu-line { display:inline-block; width:120px; border-bottom:1.5px solid #111; height:16px; vertical-align:bottom; } .lu-line.w { width:95%; }
