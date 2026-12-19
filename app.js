@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.4';
+const VERSION = '3.61.5';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -201,7 +201,7 @@ function resizeLogo(file) {
 
 // ---------- Avatar & nama ----------
 const AV = ['#1f3a8a', '#7c2d5a', '#0f766e', '#6d28d9', '#b45309', '#15803d', '#9f1239', '#1d4ed8', '#4d7c0f', '#7e22ce'];
-const initials = n => n.split(/\s+|&/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const initials = n => n.split(/\s+|&/).map(w => (w.match(/\p{L}|\p{N}/u) || [''])[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 const avColor = n => AV[[...n].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AV.length];
 const av = n => `<span class="av" style="background:${avColor(n)}">${esc(initials(n) || '?')}</span>`;
 function pn(t, id, cls = '', ph = '') {

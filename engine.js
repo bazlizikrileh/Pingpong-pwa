@@ -69,6 +69,8 @@ export function migrate(t) {
   t.groupFormat ||= '5'; t.koFormat ||= t.groupFormat;
   t.rounds ||= {}; t.individuals ||= []; t.groups ||= []; t.matches ||= [];
   t.pool ||= '0'; t.poolMode ||= 'M'; t.koMode ||= (t.mirror === false ? 'U' : 'M');
+  // nama individu sebelum undian: buang emoji yang tersalin dari WhatsApp
+  if (Array.isArray(t.individuals) && !(t.participants || []).length) t.individuals.forEach(x => { if (x && typeof x.name === 'string') { const c = cleanLine(x.name); if (c) x.name = c; } });
   t.bestThirds ??= 0; t.qualifyPerGroup ||= 2;
   if (!['B', 'C', 'X'].includes(t.venue)) t.venue = 'B';
   t.startTime ??= '21:00'; t.sessionMin ??= 30;
