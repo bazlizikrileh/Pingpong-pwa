@@ -113,22 +113,40 @@ function planMixFast(t) {
 }
 export function plan(t) {
   if (mixFast(t)) return planMixFast(t);
-  const { occ, busy, cand } = liveState(t), used = new Set(), b = new Set(busy), as = [];
+  const { occ, busy, cand } = liveState(t), used = new Set(), b = new Set(busy), as = [], xs = [], given = new Set();
   // Regu bertukar: pengadil yang sedang bertugas juga tidak diambil sebagai pemain
   if (t.entryMode === 'mixer') Object.values(occ).forEach(m => { if (m && m.ump) b.add(m.ump); });
-  tableList(t).forEach(({ k }) => {
-    if (occ[k]) return;
-    const m = pick(t, k, cand, b, used);
-    if (m) { used.add(m); pl2(m).forEach(p => b.add(p)); as.push([m, k]); }
-  });
-  // Meja yang masih kosong: pecahkan pertemuan trio/kuartet kalah mati (perlawanan lain dimainkan serentak)
-  const taken = new Set([...Object.keys(occ).map(Number), ...as.map(x => x[1])]), xs = [], given = new Set();
-  const ties = [...Object.values(occ), ...as.map(x => x[0])].filter((m, i, A) => A.indexOf(m) === i && canSplit(t, m));
-  tableList(t).forEach(({ k }) => {
+  const TL = tableList(t), idx = k => TL.findIndex(x => x.k === k), taken = new Set(Object.keys(occ).map(Number));
+  const put = (m, k) => { used.add(m); pl2(m).forEach(p => b.add(p)); as.push([m, k]); taken.add(k); };
+  const away1 = (m, k) => {   // perlawanan terakhir yang belum dimainkan → meja k (serentak)
+    const fr = m.rubbers.map((_, i) => i).filter(i => !away(m, i) && !given.has(m.id + ':' + i) && !rubDone(t, m, i));
+    if (fr.length < 2) return false;
+    const i = fr[fr.length - 1]; given.add(m.id + ':' + i); taken.add(k); xs.push([m, i, k]); return true;
+  };
+  // Trio/kuartet: pertemuan baharu diletak pada sepasang meja bersebelahan (Meja 1 & 2, 3 & 4 …) — single & double serentak
+  if (E.isTeam(t) && t.splitKO !== false) for (let i = 0; i + 1 < TL.length; i += 2) {
+    const k1 = TL[i].k, k2 = TL[i + 1].k;
+    if (taken.has(k1) || taken.has(k2)) continue;
+    const m = pick(t, k1, cand, b, used);
+    if (!m) continue;
+    if (!canSplit(t, m)) break;   // cth. peringkat kumpulan tanpa pecahan: isi meja seperti biasa
+    put(m, k1);
+    if (tableOk(t, m, k2)) away1(m, k2);
+  }
+  TL.forEach(({ k }) => {
     if (taken.has(k)) return;
-    // agih sama rata: pertemuan yang paling sedikit meja tambahan didahulukan
+    const m = pick(t, k, cand, b, used);
+    if (m) put(m, k);
+  });
+  // Meja yang masih kosong: pecahkan pertemuan trio/kuartet (perlawanan lain dimainkan serentak)
+  const ties = [...Object.values(occ), ...as.map(x => x[0])].filter((m, i, A) => A.indexOf(m) === i && canSplit(t, m));
+  const home = m => { const a = as.find(x => x[0] === m); return idx(a ? a[1] : m.lt); };
+  TL.forEach(({ k }) => {
+    if (taken.has(k)) return;
+    // agih sama rata: pertemuan yang paling sedikit meja tambahan didahulukan, kemudian meja utama paling dekat
     const nAway = m => Object.keys(m.xt || {}).filter(i => !rubDone(t, m, +i)).length + [...given].filter(g => g.startsWith(m.id + ':')).length;
-    for (const m of ties.slice().sort((x, y) => nAway(x) - nAway(y))) {
+    const dist = m => Math.abs(home(m) - idx(k));
+    for (const m of ties.slice().sort((x, y) => nAway(x) - nAway(y) || dist(x) - dist(y))) {
       if (!tableOk(t, m, k)) continue;
       // perlawanan yang sedang dijaga di meja utama (skor langsung) dan sebelumnya kekal di meja utama
       const cur = liveRiOf(t, m);

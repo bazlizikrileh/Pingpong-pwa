@@ -666,7 +666,9 @@ export function planSchedule(t) {
     const busy = new Set(), used = new Array(N).fill(null);
     const free = m => !busy.has(m.a) && !busy.has(m.b);
     const take = (m, k) => { used[k] = m; busy.add(m.a); busy.add(m.b); m.session = s; m.table = T[k]; pending = pending.filter(x => x !== m); };
-    const okT = (m, k) => { const b = groupBlock(t, m, N); return !b || (k >= b[0] && k < b[1]); };
+    // trio/kuartet: pertemuan pada sepasang meja (single & double serentak) → meja pertama setiap pasangan
+    const pair = isTeam(t) && t.splitKO !== false;
+    const okT = (m, k) => { const b = groupBlock(t, m, N); return !b || (k >= b[0] && k < b[1] && (!pair || (k - b[0]) % 2 === 0)); };
     if (!t.groupHalls) for (let k = 0; k < N; k++) { const m = pending.find(x => (x.gi ?? 0) % N === k && free(x)); if (m) take(m, k); }
     for (let k = 0; k < N; k++) if (!used[k]) { const m = pending.find(x => free(x) && okT(x, k)); if (m) take(m, k); }
     if (!used.some(Boolean)) break;
