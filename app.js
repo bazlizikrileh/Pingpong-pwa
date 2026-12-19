@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.66.2';
+const VERSION = '3.67.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -892,8 +892,8 @@ function viewSetupCore(t, part = 'tetapan') {
       <div class="row"><input id="pin" inputmode="numeric" maxlength="8" placeholder="cth. 2468" style="max-width:160px;font-family:var(--mono);font-size:18px">
       <button class="pill-btn brand small" id="savePin">Simpan PIN</button><button class="pill-btn light small" id="genPin">Jana rawak</button></div>
       <p class="muted small" id="pinMsg"></p>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="pill-btn orange small" id="pinWa"><span class="dot"></span>💬 Kongsi ke group WhatsApp</button><button type="button" class="pill-btn light small" id="pinCopy">📋 Salin mesej</button><button type="button" class="pill-btn light small" id="pinPrev">👁️ Lihat mesej</button></div>
-      <p class="muted small" style="margin:6px 0 0">Mesej mengandungi pautan portal, cara pilih 👤 Saya untuk tahu status (bermain / pengadil / bersedia), notifikasi dan cara jaga skor dengan PIN.</p></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="pill-btn orange small" id="pinWa"><span class="dot"></span>🖼️ WhatsApp + poster</button><button type="button" class="pill-btn light small" id="pinCopy">📋 Salin mesej</button><button type="button" class="pill-btn light small" id="pinPrev">👁️ Lihat mesej</button></div>
+      <p class="muted small" style="margin:6px 0 0">Poster + mesej: butiran acara, hadiah, pautan portal, cara pilih 👤 Saya, notifikasi, cara jaga skor dan pautan video tutorial. Mesej yang sama seperti butang WhatsApp + poster di tab Trio/Pemain.</p></div>
       <div class="card"><label class="test-chk" style="margin:0"><input type="checkbox" id="hideChk" ${isHidden(t) ? 'checked' : ''}> <span>🙈 <b>Sembunyikan dari senarai awam</b><br><small class="muted">Peserta tidak nampak di laman utama, tetapi pautan terus masih boleh dibuka.</small></span></label></div>`
       : `<div class="notice">📱 Pertandingan ini disimpan dalam peranti ini sahaja. ${isAdm() ? '<button class="pill-btn small brand" id="upNow">☁️ Pindah ke awan</button>' : 'Log masuk sebagai admin untuk memindahkannya ke awan supaya semua orang boleh melihat dan menghantar skor.'}</div><br>`}
     ${canAdmin(t) ? `<div class="card owner-card"><div class="section-title" style="margin-top:0">👤 Rekod pentadbir</div>
@@ -936,7 +936,7 @@ function viewSetupCore(t, part = 'tetapan') {
       if (!/^\d{4,8}$/.test(v)) { toast('Jana atau isi PIN dahulu'); return ''; }
       if (v !== cur) { if (!confirm(`PIN ${v} belum disimpan. Simpan sekarang dan kongsi?`)) return ''; await cloud.setPin(t.id, v); document.getElementById('pinMsg').textContent = `✅ PIN disimpan: ${v}`; }
       return v; };
-    document.getElementById('pinWa').onclick = async () => { const p = await pinNow(); if (p) window.open(waLink(pinMessage(t, p)), '_blank'); };
+    document.getElementById('pinWa').onclick = async e => { const p = await pinNow(); if (p) sharePosterWA(t, e.currentTarget, eventMessage(t, p)); };
     document.getElementById('pinPrev').onclick = () => {
       const v = pinIn.value.trim(), txt = pinMessage(t, /^\d{4,8}$/.test(v) ? v : '____'), md = document.getElementById('modal');
       md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Mesej WhatsApp</h3><button class="pill-btn light small" id="mx">✕</button></div>
@@ -2049,21 +2049,41 @@ const regLive = t => regOn(t) && !regFull(t);
 const waLink = (text, num = '') => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? `https://wa.me/${num}?text=` : `https://web.whatsapp.com/send?${num ? 'phone=' + num + '&' : ''}text=`) + encodeURIComponent(text);
 const shareUrl = t => appUrl(regLive(t) ? 'daftar/' + t.id : 't/' + t.id + '/pemain');
 // Mesej WhatsApp untuk group peserta: pautan, 👤 Saya, notifikasi, cara jaga skor + PIN
-function pinMessage(t, pin) {
-  const d = t.date ? new Date(t.date + 'T00:00') : null, team = E.isTeam(t);
+// Mesej WhatsApp acara (gabungan: butiran + hadiah + panduan portal + video tutorial; tanpa senarai peserta)
+// pin: PIN acara ('' = tidak diketahui / Tanpa PIN)
+function pinMessage(t, pin) { return eventMessage(t, pin); }
+function eventMessage(t, pin = '') {
+  const c = clubOf(t), S = E.HC_SCHEMES[t.hcMode], f = E.SET_FORMATS[t.groupFormat], team = E.isTeam(t);
+  const d = t.date ? new Date(t.date + 'T00:00') : null;
   const when = [d && !isNaN(d) ? `${HARI[d.getDay()]}, ${fmtDate(t.date)}` : '', t.startTime ? E.sessionTime(t, 1) : ''].filter(Boolean).join(' · ');
   const where = t.venue === 'X' ? t.venueName || '' : E.VENUES[t.venue] || '';
+  const prizes = (t.prizes || '').split('\n').map(x => x.trim()).filter(Boolean), medal = ['🥇', '🥈', '🥉'];
   const url = appUrl(`t/${t.id}/langsung`);
-  return [`🏓 *${t.name}*`, [when && '📅 ' + when, where && '📍 ' + where].filter(Boolean).join('\n'), '',
-    `🔗 *Portal pertandingan:*\n${url}`, '_Tip: tambah ke skrin utama (menu ⋮ → Add to Home screen) supaya mudah dibuka._', '',
-    '👤 *1. Kenal pasti diri anda*', 'Buka tab 🟢 *Langsung* → tekan *👤 Saya* → pilih nama anda. Telefon akan ingat pilihan ini (jika anda mendaftar melalui portal, nama dikesan sendiri).',
-    'Status anda akan dipaparkan di atas skrin:', '🔴 *Bermain sekarang*: terus ke meja yang dinyatakan', '🟣 *Pengadil*: pergi ke meja itu dan jaga skor', '🟡 *Bersedia*: anda seterusnya selepas perlawanan semasa', '⏳ *Menunggu / rehat*: dipaparkan berapa perlawanan lagi', '',
-    '🔔 *2. Hidupkan notifikasi*', 'Tekan 🔔 selepas pilih nama. Telefon akan berbunyi bila anda perlu bermain atau menjadi pengadil, beserta nombor meja.', '',
-    '🎯 *3. Jika anda pengadil*', '• Tab Langsung → tekan *🎯 Jaga skor* pada meja anda', t.noPin ? '• Masukkan nama anda (tiada PIN diperlukan)' : `• Masukkan nama anda dan *PIN acara: ${pin}*`,
+  const L = [`🏓 *${t.name}*`];
+  if (c.short) L.push(`_${c.short}_`);
+  L.push('━━━━━━━━━━━━━━');
+  if (when) L.push('📅 ' + when);
+  if (where) L.push('📍 ' + where);
+  L.push(`🎯 ${team ? E.teamWord(t) + (t.tieFormat === 'SSD' ? ' (S + S + D)' : ' (S + D)') : ENTRY[t.entryMode]} · ${f.label.replace(/ \(.*\)/, '')}`);
+  if (t.hcMode === 'manual') L.push('⚖️ Handicap'); else if (S) L.push(`⚖️ Handicap ${S.name}`);
+  if (t.regFee) L.push(`💰 Yuran: ${t.regFee}`);
+  if (prizes.length) { L.push('🏆 Hadiah:'); prizes.forEach((p, i) => L.push(`   ${medal[i] || '🏅'} ${p}`)); }
+  if (t.regNote) L.push(`📝 ${t.regNote.replace(/\n+/g, '\n   ')}`);
+  L.push('');
+  if (regLive(t)) L.push(`👉 *Daftar di sini:*\n${appUrl('daftar/' + t.id)}`, '');
+  L.push(`🔗 *Portal pertandingan:*\n${url}`, '_Tip: tambah ke skrin utama (menu ⋮ → Add to Home screen) supaya mudah dibuka._', '',
+    '👤 *1. Kenal pasti diri anda*', `Buka tab 🟢 *Langsung* → tekan *👤 Saya* → pilih ${team ? E.teamWord(t).toLowerCase() + ' atau nama' : 'nama'} anda. Status dipaparkan di atas skrin:`,
+    '🔴 *Bermain sekarang*: terus ke meja yang dinyatakan', '🟣 *Pengadil*: pergi ke meja itu dan jaga skor', '🟡 *Bersedia*: anda seterusnya', '⏳ *Menunggu / rehat*', '',
+    '🔔 *2. Hidupkan notifikasi*', 'Tekan 🔔 selepas pilih nama. Telefon berbunyi bila tiba giliran anda bermain atau mengadil.', '',
+    '🎯 *3. Jika anda pengadil*', '• Tab Langsung → *Pengadil / penjaga skor?* → tekan *🎯 Jaga skor* pada meja anda',
+    t.noPin ? '• Masukkan nama anda (tiada PIN diperlukan)' : pin && pin !== '-' ? `• Masukkan nama anda dan *PIN acara: ${pin}*` : '• Masukkan nama anda dan *PIN acara* (dari penganjur)',
     ...(team && t.handicap ? ['• Pilih pemain bagi setiap perlawanan *sebelum* mula (supaya handicap dikira)'] : []),
-    '• Tekan nama pemain untuk +1 mata. Set tamat sendiri.', '• Bila perlawanan tamat, skor dihantar automatik kepada penganjur.', '',
-    '📌 Meja tidak tetap. Jika meja lain kosong lebih awal, perlawanan anda mungkin dipindah. Sentiasa semak tab Langsung.',
-    ...(t.noPin ? [] : ['⚠️ PIN untuk peserta pertandingan ini sahaja. Jangan kongsi di luar group.'])].join('\n').replace(/\n{3,}/g, '\n\n');
+    '• Tekan nama pemain untuk +1 mata. Set tamat sendiri; skor dihantar automatik kepada penganjur.', '');
+  const V = TUTS.filter(v => !v.team || team);
+  L.push('🎬 *Video tutorial*', ...V.map(v => `• ${v.title}: ${tutUrl(v.f)}`), '');
+  L.push('📌 Meja tidak tetap. Sentiasa semak tab Langsung.');
+  if (!t.noPin && pin && pin !== '-') L.push('⚠️ PIN untuk peserta pertandingan ini sahaja. Jangan kongsi di luar group.');
+  return L.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 // Mesej WhatsApp pendaftaran: butiran acara + senarai peserta bernombor + pautan daftar
 const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -2149,7 +2169,7 @@ function wirePosterAdmin(t) {
   if (del) del.onclick = async () => { if (!confirm('Buang poster sendiri? Poster automatik akan digunakan semula.')) return; await cloud.delPoster(t.id).catch(e => toast('Gagal: ' + (e.code || e.message))); };
 }
 // 🖼️ WhatsApp + poster: terus ke senarai kongsi (poster + mesej sebagai kapsyen); sandaran: muat turun + salin mesej
-async function sharePosterWA(t, btn) {
+async function sharePosterWA(t, btn, text) {
   const lab = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Menyediakan poster…'; }
   try {
     const m = await import('./reg-poster.js'), own = posterOf(t), nm = (t.name || 'pertandingan').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-');
@@ -2160,8 +2180,9 @@ async function sharePosterWA(t, btn) {
       const lk = posterLock(t), st = lk && (/^R[1-8]$/.test(lk) || K.COMBOS.includes(lk)) ? lk : posterDefault(t);
       blob = await K.withSponsors(st[0] === 'R' ? await PR.makeRealPoster(regPosterData(t), +st.slice(1)) : await K.makeKitPoster(regPosterData(t), st), sponsorsOf(t)); name = `Poster-${nm}.png`;
     }
-    const r = await m.shareBlob(blob, name, t.name, waText(t));
-    if (r === 'download') { try { await navigator.clipboard.writeText(waText(t)); } catch {} toast('Poster dimuat turun & mesej disalin. Buka WhatsApp, lampirkan poster dan tampal mesej.', 6000); }
+    const msg = text || waText(t);
+    const r = await m.shareBlob(blob, name, t.name, msg);
+    if (r === 'download') { try { await navigator.clipboard.writeText(msg); } catch {} toast('Poster dimuat turun & mesej disalin. Buka WhatsApp, lampirkan poster dan tampal mesej.', 6000); }
   } catch (e) { toast('Gagal: ' + (e.message || e), 4000); }
   finally { if (btn) { btn.disabled = false; btn.innerHTML = lab; } }
 }
@@ -2213,10 +2234,13 @@ async function showRegPoster(t, auto = false, combo = null) {
     document.getElementById('rpShare').onclick = async () => { const r = await m.shareBlob(blob, name, t.name, waText(t)); if (r === 'download') toast('Poster dimuat turun ke telefon'); };
   } catch (e) { document.getElementById('rpBox').innerHTML = `<p>Gagal menjana poster: ${esc(e.message || String(e))}</p>`; }
 }
+// ev: mesej acara gabungan (tab Trio/Pemain penganjur) — tanpa senarai peserta
+const shareTxt = t => (_shareEv ? eventMessage(t, _evPin) : waText(t));
+let _shareEv = false, _evPin = '';
 function shareRow(t) {
   return `<div class="share-row"><span class="muted small">🔗 Kongsi:</span>
     <button type="button" class="pill-btn small" style="background:#25d366;color:#fff" data-share="wapost">🖼️ WhatsApp + poster</button>
-    <a class="pill-btn small light" target="_blank" rel="noopener" href="${waLink(waText(t))}">💬 Teks sahaja</a>
+    <a class="pill-btn small light" target="_blank" rel="noopener" href="${waLink(shareTxt(t))}" data-share-txt="1">💬 Teks sahaja</a>
     <button type="button" class="pill-btn light small" data-share="msg">📋 Salin mesej</button>
     <button type="button" class="pill-btn light small" data-share="copy">🔗 Salin pautan</button>
     <button type="button" class="pill-btn light small" data-share="preview">👁️ Lihat mesej</button>
@@ -2228,8 +2252,8 @@ function wireShare(t) {
   $app.querySelectorAll('[data-share]').forEach(b => (b.onclick = async () => {
     const k = b.dataset.share;
     if (k === 'poster') return showRegPoster(t);
-    if (k === 'wapost') return sharePosterWA(t, b);   // terus ke senarai kongsi: poster + mesej sebagai kapsyen
-    const txt = k === 'copy' ? shareUrl(t) : waText(t);
+    if (k === 'wapost') return sharePosterWA(t, b, shareTxt(t));   // terus ke senarai kongsi: poster + mesej sebagai kapsyen
+    const txt = k === 'copy' ? shareUrl(t) : shareTxt(t);
     if (k === 'preview') {
       const md = document.getElementById('modal');
       md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Mesej WhatsApp</h3><button class="pill-btn light small" id="mx">✕</button></div>
@@ -2413,6 +2437,7 @@ function condTags(t) {
 }
 // ---------- Halaman pendaftaran berasingan: #/daftar/<id> ----------
 function viewDaftar(t) {
+  _shareEv = false;
   const c = clubOf(t), f = E.SET_FORMATS, S = E.HC_SCHEMES[t.hcMode];
   if (!store.isCloud(t.id)) { $app.innerHTML = '<div class="card"><p class="muted">Pendaftaran hanya untuk pertandingan di awan.</p></div>'; return; }
   cloud.watchRegistrations(t.id);
@@ -2479,6 +2504,8 @@ function viewDaftar(t) {
 function viewPemain(t) {
   if (!canAdmin(t)) return viewParticipants(t);   // peserta/penonton/pengesah: senarai, maklumat & peraturan sahaja
   viewSetupCore(t, 'pemain');
+  _shareEv = true;   // tab Trio/Pemain penganjur: mesej acara gabungan (tanpa senarai peserta)
+  if (store.isCloud(t.id) && !t.noPin) cloud.getPin(t.id).then(p => (_evPin = p || '')).catch(() => {});
   const rc = regCard(t);
   if (rc) { const h = $app.querySelector('.h-big'); h ? h.insertAdjacentHTML('afterend', rc) : $app.insertAdjacentHTML('afterbegin', rc); wireReg(t); }
   const lc = levelsCard(t);
