@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.9';
+const VERSION = '3.62.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -884,6 +884,7 @@ function viewSetupCore(t, part = 'tetapan') {
       <p class="muted small" style="margin:6px 0 0">Pertandingan ujian diasingkan di bahagian 🧪 di halaman utama.</p></div>` : ''}
     ${canAdmin(t) ? backupCard(t) : ''}
     ${store.isCloud(t.id) ? `<div class="card"><div class="section-title" style="margin-top:0">PIN pengadil &amp; peserta</div>
+      <label class="check" style="margin:0 0 8px"><input type="checkbox" id="noPinChk" ${t.noPin ? 'checked' : ''}> <span>🔓 <b>Tanpa PIN</b><br><small class="muted">Sesiapa yang buka portal boleh jaga skor dan hantar skor dengan nama sahaja. Lebih mudah untuk acara kelab; skor yang dihantar masih perlu disahkan penganjur. Perlu rules Firestore v3.62.</small></span></label>
       <p class="muted small">Kongsi dengan peserta. Skor yang dihantar perlu disahkan penganjur.</p>
       <div class="row"><input id="pin" inputmode="numeric" maxlength="8" placeholder="cth. 2468" style="max-width:160px;font-family:var(--mono);font-size:18px">
       <button class="pill-btn brand small" id="savePin">Simpan PIN</button><button class="pill-btn light small" id="genPin">Jana rawak</button></div>
@@ -927,7 +928,8 @@ function viewSetupCore(t, part = 'tetapan') {
   if (pinIn) {
     cloud.getPin(t.id).then(p => { if (document.activeElement !== pinIn) pinIn.value = p || ''; document.getElementById('pinMsg').textContent = p ? `PIN semasa: ${p}` : 'Belum ada PIN — pengadil belum boleh menghantar skor.'; }).catch(() => {});
     document.getElementById('genPin').onclick = () => { pinIn.value = String(Math.floor(100000 + Math.random() * 900000)); /* 6 digit: sukar diteka */ toast('Tekan "Simpan PIN" untuk guna PIN ini'); };
-    const pinNow = async () => { const v = pinIn.value.trim(), cur = await cloud.getPin(t.id).catch(() => '');
+    document.getElementById('noPinChk').onchange = e => { t.noPin = e.target.checked; save(t); toast(t.noPin ? '🔓 Tanpa PIN: pengadil hanya perlu isi nama' : '🔒 PIN acara diperlukan semula', 3500); };
+    const pinNow = async () => { if (t.noPin) return '-'; const v = pinIn.value.trim(), cur = await cloud.getPin(t.id).catch(() => '');
       if (!/^\d{4,8}$/.test(v)) { toast('Jana atau isi PIN dahulu'); return ''; }
       if (v !== cur) { if (!confirm(`PIN ${v} belum disimpan. Simpan sekarang dan kongsi?`)) return ''; await cloud.setPin(t.id, v); document.getElementById('pinMsg').textContent = `✅ PIN disimpan: ${v}`; }
       return v; };
@@ -1312,7 +1314,7 @@ function viewMatch(t, mid) {
       <div class="grid2">
         <div><label>Nama anda</label><input id="sbBy" value="${esc(ls.get('pingpong:myname') || '')}" placeholder="cth. Hatta"></div>
         <div><label>Anda sebagai</label><select id="sbRole">${opt({ pengadil: 'Pengadil', pemain: 'Pemain' }, ls.get('pingpong:myrole') || (m.stage === 'group' ? 'pengadil' : 'pemain'))}</select></div>
-        <div><label>PIN acara</label><input id="sbPin" inputmode="numeric" value="${esc(ls.get('pingpong:pin:' + t.id) || '')}" placeholder="dari penganjur" style="font-family:var(--mono)"></div>
+        ${t.noPin ? '<input id="sbPin" type="hidden" value="">' : ''}<div${t.noPin ? ' hidden' : ''}><label>PIN acara</label><input id="sb${t.noPin ? 'PinX' : 'Pin'}" inputmode="numeric" value="${esc(ls.get('pingpong:pin:' + t.id) || '')}" placeholder="dari penganjur" style="font-family:var(--mono)"></div>
       </div>
       <div class="btn-stack" style="margin-top:12px">
         <button class="pill-btn orange" id="send"><span class="dot"></span>📤 Hantar skor</button>
@@ -1370,8 +1372,9 @@ function viewMatch(t, mid) {
     const pin = document.getElementById('sbPin').value.trim(), by = document.getElementById('sbBy').value.trim(), role = document.getElementById('sbRole').value;
     const rs = clean(read());
     if (!rs.some(x => x.length)) return toast('Isi skor sekurang-kurangnya satu game');
-    if (!pin) return toast('Masukkan PIN acara dari penganjur');
-    ls.set('pingpong:pin:' + t.id, pin); ls.set('pingpong:myname', by); ls.set('pingpong:myrole', role);
+    if (!pin && !t.noPin) return toast('Masukkan PIN acara dari penganjur');
+    if (t.noPin && !by) return toast('Isi nama anda');
+    if (pin) ls.set('pingpong:pin:' + t.id, pin); ls.set('pingpong:myname', by); ls.set('pingpong:myrole', role);
     send.disabled = true;
     try {
       await cloud.submitScore(t.id, { pin, matchId: m.id, a: m.a, b: m.b, rubbers: rs, lineup: readLineup(), by, role });
@@ -1781,10 +1784,10 @@ function guideHtml(t) {
         <div><span class="pg-dot" style="background:#f4b400"></span><span><b>Bersedia</b>: anda seterusnya selepas perlawanan semasa</span></div>
         <div><span class="pg-dot" style="background:#94a3b8"></span><span><b>Menunggu / rehat</b>: dipaparkan berapa perlawanan lagi</span></div></div>`)}
     ${sec('🔔', 'Hidupkan notifikasi', '<p>Tekan 🔔 selepas pilih nama. Telefon akan berbunyi bila anda perlu bermain atau menjadi pengadil, beserta nombor meja.</p>')}
-    ${sec('🎯', 'Jika anda pengadil', `<p class="muted small" style="margin:0 0 4px">Pengadil: ${reporter}.</p>${steps(['Tab 🟢 Langsung → tekan <b>🎯 Jaga skor</b> pada meja anda', 'Masukkan nama anda dan <b>PIN acara</b> dari penganjur (sekali sahaja)',
+    ${sec('🎯', 'Jika anda pengadil', `<p class="muted small" style="margin:0 0 4px">Pengadil: ${reporter}.</p>${steps(['Tab 🟢 Langsung → tekan <b>🎯 Jaga skor</b> pada meja anda', t.noPin ? 'Masukkan nama anda (sekali sahaja)' : 'Masukkan nama anda dan <b>PIN acara</b> dari penganjur (sekali sahaja)',
       ...(team && t.handicap ? ['Pilih pemain bagi setiap perlawanan <b>sebelum</b> mula, supaya handicap dikira'] : []),
       'Tekan nama pemain untuk <b>+1 mata</b>. Set tamat sendiri pada 11 (beza 2)', 'Bila perlawanan tamat, skor <b>dihantar automatik</b> kepada penganjur'])}`)}
-    ${sec('📝', 'Tiada penjaga skor di meja?', steps(['Tab 📝 <b>Keputusan</b> → ketik perlawanan bertanda 🟢', 'Isi skor setiap set (disimpan sebagai draf di telefon)', 'Masukkan <b>PIN acara</b> → tekan <b>📤 Hantar skor</b>']))}
+    ${sec('📝', 'Tiada penjaga skor di meja?', steps(['Tab 📝 <b>Keputusan</b> → ketik perlawanan bertanda 🟢', 'Isi skor setiap set (disimpan sebagai draf di telefon)', t.noPin ? 'Isi nama anda → tekan <b>📤 Hantar skor</b>' : 'Masukkan <b>PIN acara</b> → tekan <b>📤 Hantar skor</b>']))}
     ${sec('✅', 'Keputusan rasmi', '<p>Skor menjadi rasmi selepas disahkan penganjur atau pengesah. Kedudukan, bracket dan tab Langsung dikemas kini secara automatik.</p>')}
     ${sec('📌', 'Meja tidak tetap', '<p>Jika meja lain kosong lebih awal, perlawanan anda mungkin dipindah. Sentiasa semak tab Langsung.</p>')}
   </div>`;
@@ -1846,11 +1849,11 @@ function pinMessage(t, pin) {
     '👤 *1. Kenal pasti diri anda*', 'Buka tab 🟢 *Langsung* → tekan *👤 Saya* → pilih nama anda. Telefon akan ingat pilihan ini (jika anda mendaftar melalui portal, nama dikesan sendiri).',
     'Status anda akan dipaparkan di atas skrin:', '🔴 *Bermain sekarang*: terus ke meja yang dinyatakan', '🟣 *Pengadil*: pergi ke meja itu dan jaga skor', '🟡 *Bersedia*: anda seterusnya selepas perlawanan semasa', '⏳ *Menunggu / rehat*: dipaparkan berapa perlawanan lagi', '',
     '🔔 *2. Hidupkan notifikasi*', 'Tekan 🔔 selepas pilih nama. Telefon akan berbunyi bila anda perlu bermain atau menjadi pengadil, beserta nombor meja.', '',
-    '🎯 *3. Jika anda pengadil*', '• Tab Langsung → tekan *🎯 Jaga skor* pada meja anda', `• Masukkan nama anda dan *PIN acara: ${pin}*`,
+    '🎯 *3. Jika anda pengadil*', '• Tab Langsung → tekan *🎯 Jaga skor* pada meja anda', t.noPin ? '• Masukkan nama anda (tiada PIN diperlukan)' : `• Masukkan nama anda dan *PIN acara: ${pin}*`,
     ...(team && t.handicap ? ['• Pilih pemain bagi setiap perlawanan *sebelum* mula (supaya handicap dikira)'] : []),
     '• Tekan nama pemain untuk +1 mata. Set tamat sendiri.', '• Bila perlawanan tamat, skor dihantar automatik kepada penganjur.', '',
     '📌 Meja tidak tetap. Jika meja lain kosong lebih awal, perlawanan anda mungkin dipindah. Sentiasa semak tab Langsung.',
-    '⚠️ PIN untuk peserta pertandingan ini sahaja. Jangan kongsi di luar group.'].join('\n').replace(/\n{3,}/g, '\n\n');
+    ...(t.noPin ? [] : ['⚠️ PIN untuk peserta pertandingan ini sahaja. Jangan kongsi di luar group.'])].join('\n').replace(/\n{3,}/g, '\n\n');
 }
 // Mesej WhatsApp pendaftaran: butiran acara + senarai peserta bernombor + pautan daftar
 const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -2881,7 +2884,8 @@ function viewLiveScore(t, mid0) {
   const away = i => split ? i !== only : !!m.xt && m.xt[i] != null;
   const savedDone = i => lsRubberDone(t, m, (m.rubbers[i] || {}).sets || []);
   const key = 'pingpong:ls:' + lid, cloudOn = store.isCloud(t.id), edit = canEdit(t);
-  const authed = edit || !cloudOn || ls.get('pingpong:scorer:' + t.id) === ls.get('pingpong:pin:' + t.id) && !!ls.get('pingpong:pin:' + t.id);
+  const authed = edit || !cloudOn || (t.noPin ? ls.get('pingpong:scorer:' + t.id) === '-' || (!!ls.get('pingpong:scorer:' + t.id) && ls.get('pingpong:scorer:' + t.id) === ls.get('pingpong:pin:' + t.id))
+    : ls.get('pingpong:scorer:' + t.id) === ls.get('pingpong:pin:' + t.id) && !!ls.get('pingpong:pin:' + t.id));
   if (cloudOn) cloud.watchLive(t.id);
   const A = E.pname(t, m.a), B = E.pname(t, m.b), nR = m.rubbers.length;
   const back = `<a href="#/t/${t.id}/langsung" class="muted">← Kembali ke Langsung</a>`;
@@ -2890,18 +2894,20 @@ function viewLiveScore(t, mid0) {
   if (!authed) {
     $app.innerHTML = `${back}${eyebrow}<h2 class="h-big" style="font-size:22px">${esc(A)} <span class="muted">lwn</span> ${esc(B)}</h2>
       <div class="card"><div class="section-title" style="margin-top:0">🎯 Jadi penjaga skor</div>
-      <p class="muted small">Masukkan PIN acara dari penganjur. Skor yang anda tekan akan dipaparkan secara langsung kepada semua.</p>
+      <p class="muted small">${t.noPin ? 'Isi nama anda.' : 'Masukkan PIN acara dari penganjur.'} Skor yang anda tekan akan dipaparkan secara langsung kepada semua.</p>
       <div class="grid2"><div><label>Nama anda</label><input id="lsBy" value="${esc(ls.get('pingpong:myname') || '')}" placeholder="cth. Hatta"></div>
-      <div><label>PIN acara</label><input id="lsPin" inputmode="numeric" value="${esc(ls.get('pingpong:pin:' + t.id) || '')}" style="font-family:var(--mono)"></div></div>
+      <div${t.noPin ? ' hidden' : ''}><label>PIN acara</label><input id="lsPin" inputmode="numeric" value="${esc(ls.get('pingpong:pin:' + t.id) || '')}" style="font-family:var(--mono)"></div></div>
       <div class="btn-stack" style="margin-top:12px"><button class="pill-btn orange" id="lsGo"><span class="dot"></span>Mula</button></div></div>`;
     document.getElementById('lsBy').oninput = e => ls.set('pingpong:myname', e.target.value.trim());
     document.getElementById('lsGo').onclick = async e => {
       const pin = document.getElementById('lsPin').value.trim(), by = document.getElementById('lsBy').value.trim();
-      if (!pin) return toast('Masukkan PIN acara');
+      if (!pin && !t.noPin) return toast('Masukkan PIN acara');
+      if (t.noPin && !by) return toast('Isi nama anda');
       e.target.disabled = true;
       try {
-        await cloud.claimScorer(t.id, pin);
-        ls.set('pingpong:pin:' + t.id, pin); ls.set('pingpong:scorer:' + t.id, pin); ls.set('pingpong:myname', by);
+        await cloud.claimScorer(t.id, t.noPin ? '' : pin);
+        if (!t.noPin) ls.set('pingpong:pin:' + t.id, pin);
+        ls.set('pingpong:scorer:' + t.id, t.noPin ? '-' : pin); ls.set('pingpong:myname', by);
         viewLiveScore(t, mid0);
       } catch (err) { e.target.disabled = false; toast(err.code === 'permission-denied' ? 'PIN salah. Semak dengan penganjur.' : 'Gagal: ' + (err.code || err.message), 4000); }
     };
@@ -3094,7 +3100,7 @@ function viewLiveScore(t, mid0) {
           E.planSchedule(t); LV.afterScore(t); save(t);
           toast(m.status === 'done' ? 'Keputusan disimpan' : pendAway().length || split ? `${split ? E.rubberLabel(t, only) : 'Keputusan meja ini'} disimpan · menunggu perlawanan lain` : 'Disimpan (penganjur perlu tentukan pemenang)', 3000);
         } else {
-          const pin = ls.get('pingpong:pin:' + t.id), by = ls.get('pingpong:myname') || '';
+          const pin = ls.get('pingpong:pin:' + t.id) || '', by = ls.get('pingpong:myname') || '';
           await cloud.submitScore(t.id, { pin, matchId: m.id, a: m.a, b: m.b, rubbers: rs, lineup: m.lineup || null, by, role: 'pengadil', note: split || pendAway().length ? `Meja ${split ? m.xt && m.xt[only] || '' : m.lt || ''} · ${m.rubbers.map((_, i) => i).filter(i => !away(i)).map(i => E.rubberLabel(t, i)).join(' + ')} sahaja` : '' });
           PUSH.send(['adm:' + t.id], '🔔 Skor menunggu pengesahan', `${E.matchCode(m)} · ${A} lwn ${B} · oleh ${by || '-'}`, `#/t/${t.id}/keputusan`, 'pend-' + t.id);
           ls.set('pingpong:sent:' + lid, '1');
