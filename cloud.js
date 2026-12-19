@@ -424,3 +424,26 @@ export async function addPhoto(tid, img, ord) {
 }
 export async function setPhotoMeta(tid, pid, meta) { await init(); await F.setDoc(F.doc(db, 'tournaments', tid, 'photos', pid), meta, { merge: true }); }
 export async function delPhoto(tid, pid) { await init(); await F.deleteDoc(F.doc(db, 'tournaments', tid, 'photos', pid)); }
+
+// ---------- Susunan pemain dari kapten (trio/kuartet) ----------
+// capkeys/{tid}: { k: { unitId: kod } } — peribadi (pengurus sahaja). Kapten buka pautan → tuntut pasukan (captains/{uid}),
+// kemudian hantar lineups/{mid}_{unitId}: { mid, u, uid, lu: JSON {s,s2,d1,d2}, by, at }. Pihak lawan tidak boleh membaca.
+export async function getCapKeys(tid) { await init(); const d = await F.getDoc(F.doc(db, 'capkeys', tid)); return d.exists() ? (d.data().k || {}) : {}; }
+export async function setCapKeys(tid, k) { await init(); await F.setDoc(F.doc(db, 'capkeys', tid), { k, at: F.serverTimestamp() }); }
+export async function claimCaptain(tid, u, k) {
+  const me = await ensureAnon();
+  await F.setDoc(F.doc(db, 'tournaments', tid, 'captains', me.uid), { u: String(u), k: String(k), at: F.serverTimestamp() });
+}
+export async function submitLineup(tid, mid, u, lu, by) {
+  const me = await ensureAnon();
+  await F.setDoc(F.doc(db, 'tournaments', tid, 'lineups', `${mid}_${u}`), { mid, u, uid: me.uid, lu: JSON.stringify(lu), by: String(by || '').slice(0, 50), at: F.serverTimestamp() });
+}
+// null jika tiada / tiada kebenaran membaca
+export async function getLineup(tid, mid, u) {
+  await init();
+  try {
+    const d = await F.getDoc(F.doc(db, 'tournaments', tid, 'lineups', `${mid}_${u}`));
+    if (!d.exists()) return { none: true };
+    const x = d.data(); return { lu: JSON.parse(x.lu || '{}'), by: x.by || '', at: x.at?.toMillis?.() || 0 };
+  } catch (e) { return e && e.code === 'permission-denied' ? null : { none: true }; }
+}

@@ -619,6 +619,10 @@ body.tv main#app { max-width:none; padding:0; margin:0; }
 .ks-rub { font-weight:800; margin:8px 0 2px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
 .ks-grid { width:100%; border-collapse:collapse; } .ks-grid th, .ks-grid td { border:1.5px solid #111; height:30px; text-align:center; font-size:11px; }
 .ks-grid td.ks-n { text-align:left; padding:0 6px; width:38%; font-size:12px; font-weight:600; }
+.lu-code { font-size:22px; font-weight:800; border:2px solid #111; border-radius:8px; padding:2px 10px; align-self:flex-start; }
+.lu-grid th { font-size:11px; padding:2px; } .lu-grid th.l { text-align:left; padding-left:6px; } .lu-grid th small { font-weight:400; color:#555; }
+.lu-box { display:inline-block; width:16px; height:16px; border:1.5px solid #111; border-radius:3px; vertical-align:middle; }
+.lu-note { font-size:11px; color:#444; margin-top:6px; }
 .ks-foot { display:flex; justify-content:space-between; gap:10px; margin-top:12px; font-size:12px; flex-wrap:wrap; }
 @media print {
   .ks-sheet { grid-template-columns:1fr 1fr; gap:8px; }
@@ -916,3 +920,7 @@ body.tv .as-bar { display:none; }
 .p3-r { display:flex; justify-content:space-between; gap:8px; padding:7px 10px; font-size:14px; }
 .p3-r + .p3-r { border-top:1px solid #f0dcc4; }
 .p3-r.win { background:#fff4e2; font-weight:800; }
+
+.lu-cap { margin:6px 0 2px; } .lu-cap .ok { color:#15803d; }
+.cap-list { display:flex; flex-direction:column; gap:6px; } .cap-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line, #e5e7eb); }
+.cap-m { margin-top:10px; } .cap-m .lu select { max-width:46%; }

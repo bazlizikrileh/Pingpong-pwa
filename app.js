@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.59.3';
+const VERSION = '3.60.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -340,6 +340,12 @@ function render(keep = false) {
     if (!t) { $app.innerHTML = '<div class="empty">Memuatkan data…</div>'; return; }
     _cur = t.id; applyTheme(t); viewTV(t); return;
   }
+  if (parts[0] === 'kapten') {
+    const t = load(parts[1]);
+    if (!t) { $app.innerHTML = cloud.state.tournaments || cloud.state.failed ? '<div class="empty">Pertandingan tidak dijumpai.</div>' : '<div class="empty">Memuatkan data…</div>'; return; }
+    _cur = t.id; applyTheme(t); renderHead(t, 'kapten'); $tabs.hidden = true; updateTop();
+    if (!keep || _kapOn !== location.hash) viewKapten(t, parts[2], parts[3]); return;
+  }
   if (parts[0] === 'daftar') {
     const t = load(parts[1]);
     if (!t) { $app.innerHTML = cloud.state.tournaments || cloud.state.failed ? '<div class="empty">Pertandingan tidak dijumpai.</div>' : '<div class="empty">Memuatkan data…</div>'; return; }
@@ -361,7 +367,7 @@ function render(keep = false) {
     renderHead(t, page);
     const views = { tetapan: viewSetup, pemain: viewPemain, langsung: viewLive, jadual: viewJadual, kumpulan: viewGroups, keputusan: viewResults, kalahmati: viewKnockout, pool: viewPool, laporan: viewReport, ranking: viewRanking, peraturan: viewRules };
     updateTop();
-    if (page === 'qr') viewQR(t); else if (page === 'status') viewStatus(t); else if (page === 'm') viewMatch(t, parts[3]); else if (page === 'ls') viewLiveScore(t, parts[3]); else if (page === 'kadskor') viewKadSkor(t); else if (views[page]) views[page](t); else { location.hash = '#/'; return; }
+    if (page === 'qr') viewQR(t); else if (page === 'status') viewStatus(t); else if (page === 'm') viewMatch(t, parts[3]); else if (page === 'ls') viewLiveScore(t, parts[3]); else if (page === 'kadskor') { if (parts[3]) _kdSel = parts[3]; viewKadSkor(t); } else if (views[page]) views[page](t); else { location.hash = '#/'; return; }
     if (page === 'kumpulan' && t.format === 'rr' && t.stage === 'done') { $app.insertAdjacentHTML('beforeend', '<div class="row" style="margin:12px 0"><button class="pill-btn orange" id="posterBtn"><span class="dot"></span>🏆 Kongsi poster juara</button></div>'); wirePoster(t); }
     // 🏆 kad juara + 📸 galeri: di halaman utama pertandingan selepas tamat; galeri juga di tab Pemain
     if (t.stage === 'done' && page === defaultPage(t)) { $app.insertAdjacentHTML('afterbegin', champHero(t) + galleryBlock(t)); wireGallery(t); }
@@ -1319,6 +1325,15 @@ function viewMatch(t, mid) {
     document.querySelectorAll('[data-ov]').forEach(b => (b.onclick = () => { override = b.dataset.ov; upd(); }));
   };
   $app.querySelectorAll('[data-lu]').forEach(x => (x.onchange = () => upd()));
+  // 📝 susunan dari kapten → isi menu pemain yang masih kosong
+  if (team && m.status !== 'done' && store.isCloud(t.id)) capLineups(t, m).then(cl => {
+    if (!cl || !location.hash.endsWith('/m/' + m.id)) return;
+    const L0 = {}; $app.querySelectorAll('[data-lu]').forEach(x => x.value && (L0[x.dataset.lu] = x.value));
+    const add = capFill(cl, L0);
+    for (const [k, v] of Object.entries(add)) { const x = $app.querySelector(`[data-lu="${k}"]`); if (x && [...x.options].some(o => o.value === v)) x.value = v; }
+    const box = $app.querySelector('.rubber'); if (box) box.parentElement.insertBefore(Object.assign(document.createElement('div'), { innerHTML: capNote(t, m, cl) }).firstChild, box);
+    if (Object.keys(add).length) { upd(); toast('📝 Pemain diisi dari susunan kapten'); }
+  }).catch(() => {});
   $app.querySelectorAll('.sets input').forEach(i => (i.oninput = () => {
     if (m.status !== 'done') { ls.set(dkey, JSON.stringify(read())); document.getElementById('dmsg').innerHTML = '<span class="draft">✏️ Draf skor disimpan di telefon ini</span>'; }
     upd();
@@ -2522,14 +2537,151 @@ function blankMatrices(t) {
   }
   return out.join('');
 }
+const kdTabs = t => [['pending', 'Belum tamat'], ['all', 'Semua'], ['mat', '🔢 Matriks'], ...(E.isTeam(t) ? [['lu', '📝 Susunan pemain']] : [])].map(([k, v]) => `<button class="pill-btn small ${_kdSel === k ? 'brand' : 'light'}" data-kd="${k}">${v}</button>`).join('');
+// ---- Susunan pemain dari kapten (awan) ----
+const LU_KEYS = t => { const ty = E.rubberTypes(t); let n = 0; return ty.map(x => x === 'D' ? ['d1', 'd2'] : [(++n === 1 ? 's' : 's' + n)]); };
+const _capLu = {};
+// { a, b }: { lu, by, at } | { none:true } ; null = tiada kebenaran (bukan pengadil/penganjur)
+async function capLineups(t, m, fresh = false) {
+  const c = _capLu[m.id];
+  if (!fresh && c && Date.now() - c.at < 20e3 && c.a0 === m.a && c.b0 === m.b) return c.v;
+  const [a, b] = await Promise.all([cloud.getLineup(t.id, m.id, m.a), cloud.getLineup(t.id, m.id, m.b)]);
+  const v = a === null && b === null ? null : { a: a || { none: true }, b: b || { none: true } };
+  _capLu[m.id] = { at: Date.now(), v, a0: m.a, b0: m.b };
+  return v;
+}
+// kunci lineup (as, ad1, bs2…) yang belum dipilih dalam L → nilai dari kapten
+function capFill(cl, L) {
+  const add = {};
+  if (cl) for (const sd of ['a', 'b']) { const x = cl[sd]; if (x && x.lu) for (const [k, v] of Object.entries(x.lu)) if (v && !(L || {})[sd + k]) add[sd + k] = v; }
+  return add;
+}
+const capNote = (t, m, cl) => !cl ? '' : `<div class="small lu-cap">📝 Susunan kapten: ${[['a', m.a], ['b', m.b]].map(([k, id]) => `${esc(E.pname(t, id))} ${cl[k] && cl[k].lu ? '<b class="ok">✓ dihantar</b>' : '<span class="muted">belum</span>'}`).join(' · ')}</div>`;
+// 📱 Pautan kapten (penganjur) — dalam halaman Borang susunan pemain
+async function capLinksCard(t) {
+  const box = document.getElementById('capBox'); if (!box) return;
+  if (!store.isCloud(t.id)) { box.innerHTML = '<p class="muted small">Pautan kapten memerlukan pertandingan yang disimpan di awan (bukan mod ujian).</p>'; return; }
+  let K = {};
+  try { K = await cloud.getCapKeys(t.id); } catch (e) { box.innerHTML = `<p class="muted small">Tidak dapat membaca pautan kapten (${esc(e.code || e.message)}). Pastikan rules Firestore terkini sudah dipasang.</p>`; return; }
+  const P = t.participants.filter(p => p.id !== 'BYE');
+  const has = P.some(p => K[p.id]);
+  const url = p => appUrl(`kapten/${t.id}/${p.id}/${K[p.id]}`);
+  const msg = p => `📝 *${t.name}*\nPautan kapten untuk *${p.name}* (${(p.members || []).join(', ')}).\nBuka sebelum setiap pertemuan dan pilih siapa main single & double:\n${url(p)}\n\nJangan kongsi pautan ini dengan pasukan lain.`;
+  box.innerHTML = has ? `<p class="muted small" style="margin:0 0 8px">Hantar pautan kepada kapten setiap ${esc(E.teamWord(t).toLowerCase())}. Susunan yang dihantar terus muncul di 🎯 Jaga skor pengadil (pihak lawan tidak dapat melihatnya).</p>
+    <div class="cap-list">${P.map(p => `<div class="cap-row"><div><b>${esc(p.name)}</b><br><small class="muted">${esc((p.members || []).join(', '))}</small></div>
+      ${K[p.id] ? `<div class="row" style="gap:4px;flex-wrap:nowrap"><a class="pill-btn light small" target="_blank" rel="noopener" href="${esc(waLink(msg(p)))}">WhatsApp</a><button class="pill-btn light small" data-capcp="${esc(p.id)}">Salin</button></div>` : '<span class="muted small">tiada pautan</span>'}</div>`).join('')}</div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="pill-btn light small" id="capGen">🔄 Jana semula (pautan lama dibatalkan)</button></div>`
+    : `<p class="muted small" style="margin:0 0 8px">Kapten setiap ${esc(E.teamWord(t).toLowerCase())} boleh hantar susunan pemain dari telefon. Susunan terus muncul di 🎯 Jaga skor pengadil, dan pihak lawan tidak dapat melihatnya.</p><button class="pill-btn brand small" id="capGen"><span class="dot"></span>🔑 Jana pautan kapten</button>`;
+  box.querySelectorAll('[data-capcp]').forEach(b => (b.onclick = async () => { const p = P.find(x => x.id === b.dataset.capcp); try { await navigator.clipboard.writeText(url(p)); toast('Pautan disalin'); } catch { prompt('Salin pautan:', url(p)); } }));
+  document.getElementById('capGen').onclick = async e => {
+    if (has && !confirm('Jana pautan baharu? Pautan lama tidak boleh digunakan lagi; susunan yang sudah dihantar kekal.')) return;
+    e.target.disabled = true;
+    const abc = 'abcdefghjkmnpqrstuvwxyz23456789', code = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), x => abc[x % abc.length]).join('');
+    try { await cloud.setCapKeys(t.id, Object.fromEntries(P.map(p => [p.id, code()]))); toast('Pautan kapten dijana'); capLinksCard(t); }
+    catch (err) { e.target.disabled = false; toast('Gagal: ' + (err.code || err.message), 4000); }
+  };
+}
+// 📱 Halaman kapten: #/kapten/<tid>/<unitId>/<kod>
+let _kapOn = '';
+async function viewKapten(t, u, code) {
+  _kapOn = location.hash;
+  const P = E.pobj(t, u);
+  const top = `<div class="eyebrow">📝 SUSUNAN PEMAIN</div><h2 class="h-big" style="font-size:24px">${esc(P ? P.name : '—')}</h2>`;
+  if (!P || !E.isTeam(t)) { $app.innerHTML = top + '<div class="card"><p>Pautan tidak sah.</p></div>'; return; }
+  if (!store.isCloud(t.id)) { $app.innerHTML = top + '<div class="card"><p>Pertandingan ini tidak di awan.</p></div>'; return; }
+  const ck = 'pingpong:cap:' + t.id;
+  if (ls.get(ck) !== u + '|' + code) {
+    $app.innerHTML = top + '<div class="empty">Mengesahkan pautan…</div>';
+    try { await cloud.claimCaptain(t.id, u, code); ls.set(ck, u + '|' + code); }
+    catch (err) { $app.innerHTML = top + `<div class="card"><p>${err.code === 'permission-denied' ? '⚠️ Pautan tidak sah atau sudah ditukar. Minta pautan baharu daripada penganjur.' : 'Gagal: ' + esc(err.code || err.message)}</p></div>`; return; }
+  }
+  const types = E.rubberTypes(t), KS = LU_KEYS(t), mem = P.members || [];
+  const label = i => types[i] === 'D' ? 'Double' : (types.filter(x => x === 'S').length > 1 ? `Single ${KS[i][0] === 's' ? 1 : KS[i][0].slice(1)}` : 'Single');
+  const need = KS.flat().length, distinct = mem.length >= need;
+  const ms = t.matches.filter(m => (m.a === u || m.b === u) && m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye')
+    .sort((x, y) => (x.status === 'done') - (y.status === 'done') || ((x.session || 999) - (y.session || 999)) || ((x.order || 0) - (y.order || 0)));
+  const mine = {};
+  await Promise.all(ms.filter(m => m.status !== 'done').map(async m => { const r = await cloud.getLineup(t.id, m.id, u); if (r && r.lu) mine[m.id] = r; }));
+  const by = ls.get('pingpong:myname') || '';
+  const card = m => {
+    const op = m.a === u ? m.b : m.a;
+    const head = `<div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(E.matchCode(m) || '')} · lwn ${esc(E.pname(t, op))}</b><small class="muted">${esc(E.stageLabel(t, m))}${m.session ? ` · Sesi ${m.session} · ${esc(E.sessionTime(t, m.session))}` : ''}${m.table ? ' · ' + esc(m.table) : ''}</small></div>`;
+    if (m.status === 'done') return `<div class="card soft cap-m">${head}<div class="small muted">✅ Tamat</div></div>`;
+    const got = mine[m.id], L = got ? got.lu : {};
+    const sel = k => `<select data-ck="${k}"><option value="">— pilih —</option>${mem.map(n => `<option ${n === L[k] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    return `<div class="card cap-m" data-cm="${m.id}">${head}
+      ${KS.map((ks, i) => `<label>${label(i)}</label><div class="lu">${ks.map(sel).join(' &amp; ')}</div>`).join('')}
+      <p class="small cap-err" style="color:#b3261e;margin:6px 0 0"></p>
+      <div class="row" style="gap:8px;margin-top:10px;align-items:center"><button class="pill-btn ${got ? 'light' : 'brand'} small" data-cs="${m.id}"><span class="dot"></span>${got ? 'Kemas kini susunan' : 'Hantar susunan'}</button>
+      <span class="small cap-ok">${got ? `✅ Dihantar${got.at ? ' ' + new Date(got.at).toLocaleTimeString('ms-MY', { hour: 'numeric', minute: '2-digit' }) : ''}` : ''}</span></div></div>`;
+  };
+  $app.innerHTML = `${top}<div class="muted small" style="margin:-4px 0 10px">${esc(t.name)} · ${esc(mem.join(', '))}</div>
+    <div class="card soft small">Pilih siapa main ${types.length > 2 ? 'single 1, single 2' : 'single'} dan double bagi setiap pertemuan, kemudian tekan <b>Hantar</b>. Susunan anda hanya dilihat oleh pengadil dan penganjur, bukan pihak lawan. Hantar sebelum pertemuan bermula.</div>
+    <label>Nama kapten</label><input id="capBy" value="${esc(by)}" placeholder="cth. Ali">
+    ${ms.map(card).join('') || '<p class="muted">Tiada pertemuan.</p>'}`;
+  document.getElementById('capBy').oninput = e => ls.set('pingpong:myname', e.target.value.trim());
+  $app.querySelectorAll('[data-cs]').forEach(b => (b.onclick = async () => {
+    const box = b.closest('[data-cm]'), err = box.querySelector('.cap-err'), lu = {};
+    box.querySelectorAll('[data-ck]').forEach(x => (lu[x.dataset.ck] = x.value));
+    const vals = Object.values(lu);
+    err.textContent = '';
+    if (vals.some(v => !v)) return (err.textContent = 'Pilih semua pemain dahulu.');
+    if (lu.d1 === lu.d2) return (err.textContent = 'Pemain double mestilah dua orang berbeza.');
+    if (distinct && new Set(vals).size < vals.length) return (err.textContent = 'Seorang pemain hanya boleh main satu perlawanan dalam pertemuan ini.');
+    b.disabled = true;
+    try {
+      await cloud.submitLineup(t.id, b.dataset.cs, u, lu, document.getElementById('capBy').value.trim());
+      box.querySelector('.cap-ok').textContent = '✅ Dihantar ' + new Date().toLocaleTimeString('ms-MY', { hour: 'numeric', minute: '2-digit' });
+      b.className = 'pill-btn light small'; b.innerHTML = '<span class="dot"></span>Kemas kini susunan'; toast('Susunan dihantar');
+    } catch (e2) { err.textContent = e2.code === 'permission-denied' ? 'Pautan sudah ditukar oleh penganjur. Minta pautan baharu.' : 'Gagal: ' + (e2.code || e2.message); if (e2.code === 'permission-denied') ls.set(ck, null); }
+    b.disabled = false;
+  }));
+}
+// 📝 Borang susunan pemain (pertandingan trio/kuartet): satu slip bagi setiap pihak, setiap pertemuan yang belum tamat
+function lineupSlips(t) {
+  const types = E.rubberTypes(t), c = clubOf(t), U = LV.umpirePlan(t);
+  const cols = types.map((x, i) => x === 'D' ? 'Double' : (types.filter(y => y === 'S').length > 1 ? `Single ${types.slice(0, i + 1).filter(y => y === 'S').length}` : 'Single'));
+  const need = types.map(x => x === 'D' ? 2 : 1);
+  const ms = t.matches.filter(m => m.a && m.b && m.a !== 'BYE' && m.b !== 'BYE' && m.status !== 'bye' && m.status !== 'done')
+    .sort((x, y) => ((x.session || 999) - (y.session || 999)) || String(x.table || '').localeCompare(String(y.table || ''), 'ms', { numeric: true }));
+  const slip = (m, me, op) => {
+    const P = E.pobj(t, me) || { members: [] };
+    const mem = P.members.length ? P.members : ['', '', ''];
+    return `<div class="ks-card lu-slip">
+      <div class="ks-top"><div><b>📝 Borang susunan pemain</b><br><span>${esc([t.name, c.short].filter(Boolean).join(" · "))}</span></div><div class="lu-code">${esc(E.matchCode(m) || '')}</div></div>
+      <div class="ks-meta">${esc(E.stageLabel(t, m))}${m.px ? ` · Sesi <b>${m.session}</b> · Meja <b>${esc(String(m.table || '').replace(/^Meja\s*/i, ''))}</b> · ${esc(E.sessionTime(t, m.session))}` : ''}</div>
+      <div class="ks-vs"><b>${esc(E.pname(t, me))}</b> <span>lwn ${esc(E.pname(t, op))}</span></div>
+      <table class="ks-grid lu-grid"><tr><th class="l">Pemain</th>${cols.map((h, i) => `<th>${h}<br><small>(${need[i]} orang)</small></th>`).join('')}</tr>
+        ${mem.map(n => `<tr><td class="ks-n">${esc(n) || '&nbsp;'}</td>${cols.map(() => '<td><span class="lu-box"></span></td>').join('')}</tr>`).join('')}</table>
+      <div class="lu-note">Tandakan ✓ pemain bagi setiap perlawanan. Serahkan kepada pengadil sebelum pertemuan bermula; susunan tidak boleh ditukar selepas diserahkan.</div>
+      <div class="ks-foot"><span>Kapten: ______________________</span><span>Masa serah: ________</span></div>
+    </div>`;
+  };
+  return ms.map(m => slip(m, m.a, m.b) + slip(m, m.b, m.a)).join('');
+}
 async function viewKadSkor(t) {
   const K = await import('./poster-kit.js');
+  if (_kdSel === 'lu' && !E.isTeam(t)) _kdSel = 'pending';
+  if (_kdSel === 'lu') {
+    const html = lineupSlips(t), n = (html.match(/lu-slip/g) || []).length;
+    $app.innerHTML = `<div class="noprint"><a href="#/t/${t.id}/jadual" class="muted">← Kembali ke Jadual</a>
+      <h2 class="h-big" style="font-size:22px">📝 Borang susunan pemain</h2>
+      <p class="muted small">Satu slip bagi setiap ${esc(E.teamWord(t).toLowerCase())} untuk setiap pertemuan yang belum tamat (dua slip sepasang). Gunting dan edarkan; kapten tandakan siapa main ${E.rubberTypes(t).length > 2 ? 'single 1, single 2' : 'single'} dan double, kemudian serahkan kepada pengadil. Pengadil pilih nama yang sama dalam 🎯 Jaga skor.</p>
+      <div class="row" style="gap:6px;margin-bottom:10px">${kdTabs(t)}
+        <button class="pill-btn orange small" id="kdPrint"><span class="dot"></span>Cetak (${n} slip)</button></div></div>
+      <div class="card noprint"><div class="section-title" style="margin-top:0">📱 Atau: kapten hantar dari telefon</div><div id="capBox"><div class="muted small">Memuatkan…</div></div></div>
+      <div class="ks-sheet">${html || '<p class="muted">Tiada pertemuan yang belum tamat.</p>'}</div>`;
+    capLinksCard(t);
+    $app.querySelectorAll('[data-kd]').forEach(b => (b.onclick = () => { _kdSel = b.dataset.kd; viewKadSkor(t); }));
+    document.getElementById('kdPrint').onclick = () => { const old = document.title; document.title = `Susunan pemain - ${t.name}`.replace(/[\\/:*?"<>|]/g, ''); window.print(); setTimeout(() => (document.title = old), 1500); };
+    return;
+  }
   if (_kdSel === 'mat') {
     const html = blankMatrices(t);
     $app.innerHTML = `<div class="noprint"><a href="#/t/${t.id}/jadual" class="muted">← Kembali ke Jadual</a>
       <h2 class="h-big" style="font-size:22px">🖨️ Kad skor (sandaran)</h2>
       <p class="muted small">Matriks kosong untuk merekod keputusan secara manual jika internet atau telefon bermasalah.</p>
-      <div class="row" style="gap:6px;margin-bottom:10px">${[['pending', 'Belum tamat'], ['all', 'Semua'], ['mat', '🔢 Matriks']].map(([k, v]) => `<button class="pill-btn small ${_kdSel === k ? 'brand' : 'light'}" data-kd="${k}">${v}</button>`).join('')}
+      <div class="row" style="gap:6px;margin-bottom:10px">${kdTabs(t)}
         <button class="pill-btn orange small" id="kdPrint"><span class="dot"></span>Cetak matriks</button></div></div>
       ${html || '<p class="muted">Jana jadual dahulu.</p>'}`;
     $app.querySelectorAll('[data-kd]').forEach(b => (b.onclick = () => { _kdSel = b.dataset.kd; viewKadSkor(t); }));
@@ -2556,7 +2708,7 @@ async function viewKadSkor(t) {
   $app.innerHTML = `<div class="noprint"><a href="#/t/${t.id}/jadual" class="muted">← Kembali ke Jadual</a>
     <h2 class="h-big" style="font-size:22px">🖨️ Kad skor (sandaran)</h2>
     <p class="muted small">Untuk digunakan jika internet atau telefon bermasalah. Imbas kod QR pada kad untuk memasukkan skor kemudian.</p>
-    <div class="row" style="gap:6px;margin-bottom:10px">${[['pending', 'Belum tamat'], ['all', 'Semua'], ['mat', '🔢 Matriks']].map(([k, v]) => `<button class="pill-btn small ${_kdSel === k ? 'brand' : 'light'}" data-kd="${k}">${v}</button>`).join('')}
+    <div class="row" style="gap:6px;margin-bottom:10px">${kdTabs(t)}
       <button class="pill-btn orange small" id="kdPrint"><span class="dot"></span>Cetak (${ms.length} kad)</button></div></div>
     <div class="ks-sheet">${ms.map(card).join('') || '<p class="muted">Tiada perlawanan.</p>'}</div>`;
   $app.querySelectorAll('[data-kd]').forEach(b => (b.onclick = () => { _kdSel = b.dataset.kd; viewKadSkor(t); }));
@@ -2739,11 +2891,27 @@ function viewLiveScore(t, mid0) {
     const D = luTypes[S.ri] === 'D', ks = luKey(S.ri);
     const row = D ? `${sel('ad1', PA.members)} &amp; ${sel('ad2', PA.members)} <span class="muted">lwn</span> ${sel('bd1', PB.members)} &amp; ${sel('bd2', PB.members)}`
       : `${sel('a' + ks, PA.members)} <span class="muted">lwn</span> ${sel('b' + ks, PB.members)}`;
-    return `<div class="card soft lu-live"><div class="small"><b>👥 Pemain ${esc(E.rubberLabel(t, S.ri))}</b>${t.handicap ? ' — pilih untuk mengira handicap' : ''}</div><div class="lu">${row}</div></div>`;
+    return `<div class="card soft lu-live"><div class="small"><b>👥 Pemain ${esc(E.rubberLabel(t, S.ri))}</b>${t.handicap ? ' — pilih untuk mengira handicap' : ''}</div><div class="lu">${row}</div>${capNote(t, m, capSt)}</div>`;
   };
   if (split) S.ri = only;
   const allDone = () => S.rs.every((s, i) => away(i) || lsRubberDone(t, m, s));
   const pendAway = () => m.rubbers.map((_, i) => i).filter(i => away(i) && !savedDone(i));
+  // 📝 susunan dari kapten → isi pilihan yang masih kosong (tidak menukar pilihan pengadil)
+  let capSt = (_capLu[m.id] || {}).v || null;
+  if (E.isTeam(t) && cloudOn && !allDone()) capLineups(t, m).then(cl => {
+    if (!cl || !location.hash.includes('/ls/' + mid0)) return;
+    capSt = cl;
+    const add = capFill(cl, m.lineup);
+    if (Object.keys(add).length) {
+      const before = lsStart(t, m, S.ri);
+      m.lineup = { ...add, ...(m.lineup || {}) }; S.lu = { ...add, ...(S.lu || {}) };
+      if (S.cur[0] === before[0] && S.cur[1] === before[1]) S.cur = lsStart(t, m, S.ri);
+      ls.set(key, JSON.stringify(S));
+      if (edit) { const tm = t.matches.find(x => x.id === m.id); if (tm) { tm.lineup = { ...m.lineup }; save(t); } }
+      toast('📝 Pemain diisi dari susunan kapten');
+    }
+    draw();
+  }).catch(() => {});
   // ---- Servis ----
   const fmt = E.fmtFor(t, m.stage);
   const dblNames = ri => {
@@ -3062,7 +3230,7 @@ document.addEventListener('keydown', e => { if (!document.body.classList.contain
 // ---------- Jadual (ringkas, ikut portal) ----------
 let jdSel = null, jdSes = '';
 function viewJadual(t) {
-  const head = section('Jadual', 'Jadual Perlawanan') + (canEdit(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><a class="pill-btn light small" href="#/t/${t.id}/kadskor">🖨️ Kad skor bercetak (sandaran)</a></div>` : '');
+  const head = section('Jadual', 'Jadual Perlawanan') + (canEdit(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><a class="pill-btn light small" href="#/t/${t.id}/kadskor">🖨️ Kad skor bercetak (sandaran)</a>${E.isTeam(t) ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Borang susunan pemain</a>` : ''}</div>` : '');
   const mxHead = E.isMixer(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><button class="pill-btn orange small" data-mxs="1"><span class="dot"></span>▶▶ Tonton undian semua sesi</button></div>` : '';
   const all = t.matches.filter(m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE');
   if (!all.length) { $app.innerHTML = head + `<div class="card"><p class="muted">Jadual belum dijana.${canAdmin(t) ? ' Jana kumpulan dan jadual di tab ⚙️ Tetapan.' : ''}</p></div>`; return; }
