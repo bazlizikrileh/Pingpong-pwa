@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.3';
+const VERSION = '3.61.4';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -823,7 +823,8 @@ function viewSetupCore(t, part = 'tetapan') {
        ${t.matches.length ? `<button type="button" class="pill-btn small" id="playMx"><span class="dot"></span>▶ Tonton undian</button>` : ''}
        <p class="muted small">${t.individuals.length >= 4 ? mixPlanText(t) + ' Regu diundi bila jadual dijana di ⚙️ Tetapan.' : 'Perlu sekurang-kurangnya 4 pemain.'}</p>` : '<p class="muted">Tambah senarai pemain di bawah.</p>'}`
     : draw
-    ? `<h3>${unit} (${t.participants.length})</h3>${plist || `<p class="muted">Belum diundi. ${t.individuals.length ? `${t.individuals.length} individu sedia. Tekan <b>Undi ${unit.toLowerCase()}</b> di bawah.` : 'Tambah senarai individu di bawah.'}</p>`}
+    ? `<h3>${unit} (${t.participants.length})</h3>${plist || `<p class="muted">Belum diundi. ${t.individuals.length ? `${t.individuals.length} individu sedia${t.individuals.length % (E.isTeam(t) ? Number(t.teamSize) || 3 : 2) ? ` <b style="color:#b3261e">(perlu gandaan ${E.isTeam(t) ? Number(t.teamSize) || 3 : 2})</b>` : ''}. Tekan <b>Undi ${unit.toLowerCase()}</b> di bawah.` : 'Tambah senarai individu di bawah.'}</p>
+       ${t.individuals.length ? `<div class="mlist">${t.individuals.map((x, i) => `<div class="list-item"><span class="row" style="flex-wrap:nowrap"><span class="muted small" style="width:22px">${i + 1}.</span>${pn(t, x.id)}</span><span class="muted small">${esc([x.unit, E.lvScheme(t) ? E.levelOf(t, x.name) : x.lv].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>` : ''}`}
        ${t.participants.length && !E.isMixer(t) ? `<button type="button" class="pill-btn small" id="playU"><span class="dot"></span>▶ Tonton undian</button>` : ''}`
     : `<h3>${unit} (${t.participants.length})</h3>${plist || '<p class="muted">Belum ada peserta. Tambah di bawah.</p>'}`;
   const P = part === 'pemain';

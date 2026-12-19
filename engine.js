@@ -105,7 +105,9 @@ export const cleanLine = line => String(line || '').trim()
   .replace(/^(?:[-•*·▪●◦]\s*)+/, '')
   .replace(/^(?:no\.?\s*)?#?\d{1,3}\s*(?:[.)\]:\-–—]+\s*|\s+(?=\D))/i, '')
   .replace(/^(?:[-•*·▪●◦]\s*)+/, '')
-  .replace(/\s*(?:✅|☑️?|✔️?|✓)+\s*$/u, '').trim();
+  .replace(/\s*(?:✅|☑️?|✔️?|✓)+\s*$/u, '')
+  // emoji yang ikut tersalin dari WhatsApp (cth. 👏🏻): buang
+  .replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, '').replace(/\s{2,}/g, ' ').trim();
 export function parseEntry(line) {
   let s = cleanLine(line), hc = 0, lv = '';
   const m = s.match(/\((\d+)\)\s*$/);
