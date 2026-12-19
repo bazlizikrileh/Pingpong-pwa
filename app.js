@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.67.0';
+const VERSION = '3.68.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1955,6 +1955,7 @@ function scheduleMessage(t) {
 }
 // 🎬 Video tutorial (sari kata + muzik, data contoh) — fail statik dalam /tutorial
 const TUTS = [
+  { f: '4-pasang', title: 'Pasang app & notifikasi', who: 'Semua', len: '1:37', roles: ['penonton', 'peserta', 'pengadil'] },
   { f: '1-saya', title: 'Pilih nama & notifikasi', who: 'Semua peserta', len: '0:50', roles: ['penonton', 'peserta', 'pengadil'] },
   { f: '2-jaga-skor', title: 'Pengadil jaga skor', who: 'Pengadil', len: '1:06', roles: ['pengadil', 'peserta'] },
   { f: '3-kapten', title: 'Kapten hantar susunan pemain', who: 'Kapten trio', len: '0:37', roles: ['peserta'], team: true },
@@ -2071,10 +2072,12 @@ function eventMessage(t, pin = '') {
   if (t.regNote) L.push(`📝 ${t.regNote.replace(/\n+/g, '\n   ')}`);
   L.push('');
   if (regLive(t)) L.push(`👉 *Daftar di sini:*\n${appUrl('daftar/' + t.id)}`, '');
-  L.push(`🔗 *Portal pertandingan:*\n${url}`, '_Tip: tambah ke skrin utama (menu ⋮ → Add to Home screen) supaya mudah dibuka._', '',
+  L.push(`🔗 *Portal pertandingan:*\n${url}`, '',
+    '📲 *Pasang app di skrin utama*', '• Android (Chrome): menu ⋮ → *Install app* / *Add to Home screen*', '• iPhone (Safari): butang *Kongsi* ⬆️ → *Add to Home Screen*', '_Lebih mudah dibuka, dan wajib untuk notifikasi di iPhone._', '',
     '👤 *1. Kenal pasti diri anda*', `Buka tab 🟢 *Langsung* → tekan *👤 Saya* → pilih ${team ? E.teamWord(t).toLowerCase() + ' atau nama' : 'nama'} anda. Status dipaparkan di atas skrin:`,
     '🔴 *Bermain sekarang*: terus ke meja yang dinyatakan', '🟣 *Pengadil*: pergi ke meja itu dan jaga skor', '🟡 *Bersedia*: anda seterusnya', '⏳ *Menunggu / rehat*', '',
-    '🔔 *2. Hidupkan notifikasi*', 'Tekan 🔔 selepas pilih nama. Telefon berbunyi bila tiba giliran anda bermain atau mengadil.', '',
+    '🔔 *2. Hidupkan notifikasi*', 'Selepas pilih nama, tekan *🔔 Beritahu saya bila tiba giliran* → *Allow / Benarkan*. Telefon berbunyi bila tiba giliran anda bermain atau mengadil.',
+    '🧪 *Uji:* tekan butang di penjuru kanan atas (*Log masuk*) → *🧪 Uji notifikasi push*. Jika notifikasi ujian tidak muncul: Tetapan telefon → Notifikasi → benarkan Pingpong / Chrome.', '',
     '🎯 *3. Jika anda pengadil*', '• Tab Langsung → *Pengadil / penjaga skor?* → tekan *🎯 Jaga skor* pada meja anda',
     t.noPin ? '• Masukkan nama anda (tiada PIN diperlukan)' : pin && pin !== '-' ? `• Masukkan nama anda dan *PIN acara: ${pin}*` : '• Masukkan nama anda dan *PIN acara* (dari penganjur)',
     ...(team && t.handicap ? ['• Pilih pemain bagi setiap perlawanan *sebelum* mula (supaya handicap dikira)'] : []),
