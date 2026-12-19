@@ -791,6 +791,7 @@ export function matrix(t, groupName) {
     if (!m) return null;
     const r = evaluateMatch(t, m), me = m.a === a;
     const [x, y] = tieScore(t, r), v = me ? [x, y] : [y, x];
+    if (isTeam(t) && t.rankRule === 'sets') return { v, win: v[0] > v[1], draw: v[0] === v[1] };
     return { v, win: m.winner === a, draw: r.draw };
   };
   return { ids, rows: ids.map(a => ids.map(b => (a === b ? 'self' : cell(a, b)))) };
@@ -808,8 +809,8 @@ export function reportText(t, m, rubberSets, umpire) {
     sets.map((s, k) => `G${k + 1}: ${s[0]}-${s[1]}`).join(', ')).join('\n');
   const team = isTeam(t);
   const res = r.complete && r.winner
-    ? `${pname(t, r.winner)} menang ${Math.max(...tieScore(t, r))}-${Math.min(...tieScore(t, r))}${team && t.tieFormat === 'SSD' ? ' set' : ''}`
-    : r.complete && r.draw ? `Seri ${r.ra}-${r.rb}` : `Belum tamat: game ${r.sa}-${r.sb}`;
+    ? `${pname(t, r.winner)} menang ${Math.max(...tieScore(t, r))}-${Math.min(...tieScore(t, r))}${team && (t.tieFormat === 'SSD' || t.rankRule === 'sets') ? ' set' : ''}`
+    : r.complete && r.draw ? (team && t.rankRule === 'sets' ? `Set ${r.sa}-${r.sb} (seri 1-1 perlawanan)` : `Seri ${r.ra}-${r.rb}`) : `Belum tamat: game ${r.sa}-${r.sb}`;
   return ['*LAPOR KEPUTUSAN*', t.name,
     `${matchCode(m)} · ${stageLabel(t, m)}${m.table ? ' · ' + m.table.replace(/ \(.*\)/, '') : ''}`,
     `${pname(t, m.a)} lwn ${pname(t, m.b)}`, games, res, umpire ? `Pengadil: ${umpire}` : null, `(Kod: ${m.id})`]
@@ -1043,7 +1044,8 @@ export function levelHandicap(t, a, b, rubber = 0, lineup = null) {
 }
 
 // Skor utama pertemuan: SD = perlawanan dimenangi; SSD & bukan pasukan = set
-export const tieScore = (t, r) => !isTeam(t) ? [r.sa, r.sb] : t.tieFormat === 'SSD' ? [r.ma, r.mb] : [r.ra, r.rb];
+// skor pertemuan untuk paparan: trio/kuartet dengan kedudukan "beza set" → jumlah set (cth. 5-1), bukan bilangan perlawanan
+export const tieScore = (t, r) => !isTeam(t) ? [r.sa, r.sb] : t.tieFormat === 'SSD' ? [r.ma, r.mb] : t.rankRule === 'sets' ? [r.sa, r.sb] : [r.ra, r.rb];
 export function rubberLabel(t, i) {
   const ty = rubberTypes(t);
   if (t.tieFormat === 'SSD') return ty[i] === 'D' ? 'Double' : `Single ${ty.slice(0, i + 1).filter(x => x === 'S').length}`;

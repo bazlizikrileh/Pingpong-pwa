@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.6';
+const VERSION = '3.61.7';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1410,9 +1410,10 @@ function standingsTable(t, g) {
   const poolN = t.format === 'group_ko' ? (t.pool === '34' ? 2 : t.pool === '3' ? 1 : 0) : 0;
   const s = E.groupStandings(t, g.name), team = E.isTeam(t);
   const sign = n => (n > 0 ? '+' : '') + n;
-  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th>P</th><th>M</th>${team ? '<th>S</th>' : ''}<th>K</th>${t.rankRule === 'sets' ? '<th>Set ± ▼</th><th>Mata ±</th>' : '<th>Mata</th><th>Set ±</th><th>Main ±</th>'}</tr></thead>
+  return `<div class="tw"><table><thead><tr><th>#</th><th class="l">${UNIT(t)}</th><th title="Pertemuan dimainkan">P</th><th title="Menang">M</th>${team ? '<th title="Seri">S</th>' : ''}<th title="Kalah">K</th>${t.rankRule === 'sets' ? '<th>Set ± ▼</th><th>Mata ±</th>' : '<th>Mata</th><th>Set ±</th><th>Main ±</th>'}</tr></thead>
     <tbody>${s.map((r, i) => `<tr class="${i < q ? 'q' : i < q + poolN ? 'pq' : ''}"><td>${i + 1}</td><td class="l">${E.usesDraw(t) ? pnUnit(t, r.id) : pn(t, r.id)}</td>
-      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>`;
+      <td>${r.p}</td><td>${r.w}</td>${team ? `<td>${r.d}</td>` : ''}<td>${r.l}</td>${t.rankRule === 'sets' ? `<td><b>${sign(r.sf - r.sa)}</b><small class="tot">${r.sf}-${r.sa}</small></td>` : `<td><b>${r.pts}</b></td><td>${sign(r.sf - r.sa)}<small class="tot">${r.sf}-${r.sa}</small></td>`}<td>${sign(r.pf - r.pa)}<small class="tot">${r.pf}-${r.pa}</small></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small st-key">P = ${team ? 'pertemuan' : 'perlawanan'} dimainkan · M = menang${team ? ' · S = seri' : ''} · K = kalah · Set ± = set menang tolak kalah · ${t.rankRule === 'sets' ? 'Mata ±' : 'Main ±'} = mata menang tolak kalah${t.rankRule === 'sets' ? '' : ' · Mata = mata kedudukan'}</p>`;
 }
 function matrixHtml(t, g, noCap, pts) {
   const M = E.matrix(t, g.name), st = E.groupStandings(t, g.name);
