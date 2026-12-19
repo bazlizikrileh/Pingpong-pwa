@@ -1,6 +1,6 @@
 // Service worker: simpan fail app supaya boleh dibuka walaupun internet lemah.
 // Tukar VERSION setiap kali fail app berubah supaya pengguna dapat versi baharu.
-const VERSION = 'v3.62.1';
+const VERSION = 'v3.63.0';
 const CACHE = `pingpong-${VERSION}`;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'store.js',
   'draw-anim.js', 'cloud.js', 'live.js', 'draw-video.js', 'recap-video.js', 'sound.js', 'vendor/mp4-muxer.js', 'poster.js', 'reg-poster.js', 'poster-real.js', 'poster-kit.js', 'vendor/qrcode.js', 'push.js', 'push-config.js', 'firebase-config.js', 'manifest.webmanifest', 'logos/kskpkpjb.webp', 'logos/ksas-pingpong.webp', 'logos/ksas.webp', 'icons/pp-192.png', 'icons/pp-512.png', 'icons/pp-apple-180.png'];
@@ -15,6 +15,7 @@ self.addEventListener('activate', e => {
 // Rangkaian dahulu (supaya kemas kini cepat sampai), cache jika luar talian.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (new URL(e.request.url).pathname.includes('/tutorial/')) return;   // video tutorial: terus dari pelayan (sokong main separa/strim)
   e.respondWith(
     // cache: 'no-cache' → sentiasa semak versi terkini dengan pelayan (GitHub Pages menyimpan fail 10 minit dalam cache pelayar)
     fetch(e.request, { cache: 'no-cache' }).then(res => {

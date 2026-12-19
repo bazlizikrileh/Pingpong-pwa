@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.62.1';
+const VERSION = '3.63.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1773,11 +1773,41 @@ function rulesOf(t) {
   return rules;
 }
 // Panduan peserta (gaya sama seperti mesej WhatsApp PIN): bahagian bertajuk + langkah ringkas
+// 🎬 Video tutorial (sari kata + muzik, data contoh) — fail statik dalam /tutorial
+const TUTS = [
+  { f: '1-saya', title: 'Pilih nama & notifikasi', who: 'Semua peserta', len: '0:50', roles: ['penonton', 'peserta', 'pengadil'] },
+  { f: '2-jaga-skor', title: 'Pengadil jaga skor', who: 'Pengadil', len: '1:06', roles: ['pengadil', 'peserta'] },
+  { f: '3-kapten', title: 'Kapten hantar susunan pemain', who: 'Kapten trio', len: '0:37', roles: ['peserta'], team: true },
+];
+const tutUrl = f => new URL(`tutorial/${f}.mp4`, location.href.split('#')[0]).href;
+function tutHtml(t, role = '') {
+  const L = TUTS.filter(v => (!v.team || E.isTeam(t)) && (!role || v.roles.includes(role)));
+  if (!L.length) return '';
+  return `<div class="tut"><div class="tut-h">🎬 Video tutorial</div><div class="tut-row">${L.map(v => `<button type="button" class="tut-c" data-tut="${v.f}">
+    <span class="tut-th" style="background-image:url('tutorial/${v.f}.jpg')"><i>▶</i><em>${v.len}</em></span><b>${esc(v.title)}</b><small>${esc(v.who)}</small></button>`).join('')}</div></div>`;
+}
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tut]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); openTut(b.dataset.tut);
+});
+function openTut(f) {
+  {
+    const v = TUTS.find(x => x.f === f); if (!v) return;
+    const md = document.getElementById('modal');
+    md.innerHTML = `<div class="sheet tut-sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎬 ${esc(v.title)}</h3><button class="pill-btn light small" id="tutX">✕</button></div>
+      <video src="tutorial/${v.f}.mp4" poster="tutorial/${v.f}.jpg" controls autoplay playsinline preload="metadata"></video>
+      <div class="row" style="gap:6px;margin-top:8px"><a class="pill-btn small" style="background:#25d366;color:#fff" target="_blank" rel="noopener" href="${esc(waLink(`🎬 Video tutorial: *${v.title}*\n${tutUrl(v.f)}`))}">💬 Kongsi ke WhatsApp</a></div></div>`;
+    md.hidden = false;
+    const close = () => { const vd = md.querySelector('video'); if (vd) vd.pause(); md.hidden = true; md.innerHTML = ''; };
+    md.onclick = ev => { if (ev.target === md || ev.target.id === 'tutX') close(); };
+  }
+}
 function guideHtml(t) {
   const team = E.isTeam(t), sec = (ic, title, body) => `<div class="pg-sec"><div class="pg-h"><span class="pg-ic">${ic}</span>${title}</div>${body}</div>`;
   const steps = a => `<ol class="pg-steps">${a.map(x => `<li>${x}</li>`).join('')}</ol>`;
   const reporter = E.isMixer(t) ? 'pemain yang tidak bermain dalam sesi itu' : t.format === 'ko' ? 'salah seorang pemain' : 'rakan sekumpulan yang tidak bermain (kalah mati &amp; pool: salah seorang pemain)';
   return `<div class="card pg"><div class="section-title" style="margin-top:0">📖 Panduan peserta</div>
+    ${tutHtml(t)}
     ${sec('👤', 'Kenal pasti diri anda', `<p>Buka tab 🟢 <b>Langsung</b> → tekan <b>👤 Saya</b> → pilih nama anda. Telefon akan ingat pilihan ini. Jika anda mendaftar melalui portal, nama dikesan sendiri.</p>
       <div class="pg-stat"><div><span class="pg-dot" style="background:#b3261e"></span><span><b>Bermain sekarang</b>: terus ke meja yang dinyatakan</span></div>
         <div><span class="pg-dot" style="background:#6a1b9a"></span><span><b>Pengadil</b>: pergi ke meja itu dan jaga skor</span></div>
@@ -2352,6 +2382,7 @@ function guideCard(t, page) {
   const html = `<details class="card fold guide noprint" ${open ? 'open' : ''}><summary>📖 Panduan · ${ROLES[role]}</summary>
     <div class="g-roles">${Object.entries(ROLES).filter(([k]) => allow.includes(k)).map(([k, v]) => `<button type="button" class="chip ${k === role ? 'on' : ''}" data-grole="${k}">${v}</button>`).join('')}</div>
     <ul class="g-list">${items.map(x => `<li>${x}</li>`).join('')}</ul>
+    ${tutHtml(t, role)}
     ${!g[role] && role !== 'penonton' ? '<p class="muted small" style="margin:4px 0 0">Tiada tindakan khas untuk peranan ini di halaman ini.</p>' : ''}</details>`;
   const old = $app.querySelector('details.guide'); if (old) old.remove();
   const h = $app.querySelector('.h-big');
@@ -2665,6 +2696,7 @@ async function viewKapten(t, u, code) {
   };
   $app.innerHTML = `${top}<div class="muted small" style="margin:-4px 0 10px">${esc(t.name)} · ${esc(mem.join(', '))}</div>
     <div class="card soft small">Pilih siapa main ${types.length > 2 ? 'single 1, single 2' : 'single'} dan double bagi setiap pertemuan, kemudian tekan <b>Hantar</b>. Susunan anda hanya dilihat oleh pengadil dan penganjur, bukan pihak lawan. Hantar sebelum pertemuan bermula.</div>
+    ${tutHtml(t).replace(/<button type="button" class="tut-c" data-tut="(?!3-kapten)[^"]*">[\s\S]*?<\/button>/g, '')}
     <label>Nama kapten</label><input id="capBy" value="${esc(by)}" placeholder="cth. Ali">
     ${ms.map(card).join('') || '<p class="muted">Tiada pertemuan.</p>'}`;
   document.getElementById('capBy').oninput = e => ls.set('pingpong:myname', e.target.value.trim());
