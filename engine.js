@@ -661,6 +661,8 @@ export function groupBlock(t, m, N) {
 }
 export function planSchedule(t) {
   if (isMixer(t)) return; // jadual regu bertukar ditetapkan semasa jana pusingan
+  // bracket awal sedia ada tanpa perlawanan tempat ketiga (dijana sebelum tetapan ini wujud) → tambah sebelum kalah mati bermula
+  if (t.thirdMatch && (t.rounds.ko || 0) >= 2 && !t.matches.some(m => m.bracket === 'p3') && !t.matches.some(m => m.bracket === 'ko' && m.status === 'done')) { syncThird(t); numberKO(t); }
   const T = tablesOf(t), N = T.length;
   const real = id => id && id !== 'BYE';
   let s = 0;
@@ -698,7 +700,7 @@ export function planSchedule(t) {
       if (k >= N) break;
       if (!ready(m)) continue;
       if ((real(m.a) && busy.has(m.a)) || (real(m.b) && busy.has(m.b))) continue;
-      m.session = s; m.table = T[k++]; busy.add(m.a); busy.add(m.b);
+      m.session = s; m.table = T[k]; k += isTeam(t) && t.splitKO !== false && N > 1 ? 2 : 1; busy.add(m.a); busy.add(m.b);   // trio/kuartet: sepasang meja setiap pertemuan
       left = left.filter(x => x !== m);
     }
   }
@@ -972,6 +974,7 @@ export function earlyBracket(t) {
   if (t.format !== 'group_ko' || t.koMode === 'U' || !canMirror(t)) return false;
   buildBracket(t, 'ko', mainSlots(t));
   if (poolMirror(t)) buildBracket(t, 'pool', poolSlots(t));
+  syncThird(t);
   numberKO(t);
   return true;
 }

@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.64.1';
+const VERSION = '3.65.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1780,6 +1780,50 @@ function rulesOf(t) {
   return rules;
 }
 // Panduan peserta (gaya sama seperti mesej WhatsApp PIN): bahagian bertajuk + langkah ringkas
+// Meja dirancang: trio/kuartet main serentak → "Meja 1 & 2"
+const pairMode = (t, m) => E.isTeam(t) && t.splitKO !== false && (m.stage !== 'group' || !!t.groupHalls);
+function tableTxt(t, m) {
+  if (!m.table) return '';
+  const T = E.tablesOf(t), i = T.indexOf(m.table), n = String(m.table).replace(/^Meja\s*/i, '').replace(/\s*\(.*\)/, '');
+  if (pairMode(t, m) && i >= 0 && T[i + 1]) return `Meja ${n} & ${String(T[i + 1]).replace(/^Meja\s*/i, '').replace(/\s*\(.*\)/, '')}`;
+  return `Meja ${n}`;
+}
+function sideTxt(t, m, k) {
+  const id = m[k], src = k === 'a' ? m.srcA : m.srcB;
+  if (id === 'BYE') return 'BYE';
+  if (id) return E.pname(t, id);
+  if (E.placeholderLabel(src)) return E.placeholderLabel(src);
+  // kalah mati: pemenang (atau yang kalah, bagi tempat ketiga) perlawanan pusingan sebelumnya
+  const R = t.rounds.ko || 0, prev = m.bracket === 'p3' ? R - 1 : m.round - 1, slot = m.bracket === 'p3' ? (k === 'a' ? 0 : 1) : m.slot * 2 + (k === 'a' ? 0 : 1);
+  const f = prev >= 1 && t.matches.find(x => x.bracket === (m.bracket === 'p3' ? 'ko' : m.bracket) && x.round === prev && x.slot === slot);
+  return f ? `${m.bracket === 'p3' ? 'Kalah' : 'Pemenang'} ${E.matchCode(f)}` : 'Menunggu';
+}
+// 💬 Ringkasan jadual untuk group WhatsApp
+function scheduleMessage(t) {
+  const d = t.date ? new Date(t.date + 'T00:00') : null, team = E.isTeam(t);
+  const when = [d && !isNaN(d) ? `${HARI[d.getDay()]}, ${fmtDate(t.date)}` : '', t.startTime ? E.sessionTime(t, 1) : ''].filter(Boolean).join(' · ');
+  const where = t.venue === 'X' ? t.venueName || '' : E.VENUES[t.venue] || '';
+  const U = LV.umpirePlan(t);
+  const L = [`🏓 *${t.name}*`, '*JADUAL PERLAWANAN*', [when && '📅 ' + when, where && '📍 ' + where].filter(Boolean).join('\n'), ''];
+  if (E.usesDraw(t) && t.participants.length && !E.isMixer(t)) {
+    L.push(`👥 *Senarai ${UNIT(t).toLowerCase()}*`);
+    t.participants.forEach(p => L.push(`• ${p.name}: ${(p.members || []).join(', ')}`));
+    L.push('');
+  }
+  if (t.groups.length > 1) { t.groups.forEach(g => L.push(`*Kumpulan ${g.name}:* ${g.members.map(id => E.pname(t, id)).join(', ')}`)); L.push(''); }
+  const ms = t.matches.filter(m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE' && m.session)
+    .sort((x, y) => x.session - y.session || String(x.table || '').localeCompare(String(y.table || ''), 'ms', { numeric: true }));
+  let ss = null, ko = false;
+  for (const m of ms) {
+    if (m.stage !== 'group' && !ko) { ko = true; L.push('', '⚔️ *KALAH MATI*'); }
+    if (m.session !== ss) { ss = m.session; L.push(`\n🕘 *Sesi ${ss} · ${E.sessionTime(t, ss)}*`); }
+    const u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
+    const lbl = m.stage === 'group' ? (t.groups.length > 1 ? `Kump ${m.group}` : '') : E.roundName(t, m.bracket === 'p3' ? 'p3' : m.stage, m.round);
+    L.push(`${E.matchCode(m) || ''} · ${tableTxt(t, m)}${lbl ? ' · ' + lbl : ''}\n   ${sideTxt(t, m, 'a')} lwn ${sideTxt(t, m, 'b')}${m.status === 'done' ? ' ✅' : ''}${u ? `\n   _Pengadil: ${E.pname(t, u)}_` : ''}`);
+  }
+  L.push('', '📌 Masa & meja ialah anggaran. Ikut tab 🟢 Langsung untuk meja sebenar.', `🔗 ${appUrl(`t/${t.id}/langsung`)}`);
+  return L.join('\n').replace(/\n{3,}/g, '\n\n');
+}
 // 🎬 Video tutorial (sari kata + muzik, data contoh) — fail statik dalam /tutorial
 const TUTS = [
   { f: '1-saya', title: 'Pilih nama & notifikasi', who: 'Semua peserta', len: '0:50', roles: ['penonton', 'peserta', 'pengadil'] },
@@ -2746,7 +2790,7 @@ function lineupSlips(t) {
     const mem = P.members.length ? P.members : ['', '', ''];
     return `<div class="ks-card lu-slip">
       <div class="ks-top"><div><b>📝 Borang susunan pemain</b><br><span>${esc([t.name, c.short].filter(Boolean).join(" · "))}</span></div><div class="lu-code">${esc(E.matchCode(m) || '')}</div></div>
-      <div class="ks-meta">${esc(E.stageLabel(t, m))}${m.px ? ` · Sesi <b>${m.session}</b> · Meja <b>${esc(String(m.table || '').replace(/^Meja\s*/i, ''))}</b> · ${esc(E.sessionTime(t, m.session))}` : ''}</div>
+      <div class="ks-meta">${esc(E.stageLabel(t, m))}${m.session ? ` · Sesi <b>${m.session}</b> · <b>${esc(tableTxt(t, m))}</b> · ${esc(E.sessionTime(t, m.session))}` : ''}</div>
       <div class="ks-vs"><b>${esc(E.pname(t, me))}</b> <span>lwn ${esc(E.pname(t, op))}</span></div>
       <table class="ks-grid lu-grid"><tr><th class="l">Pemain</th>${cols.map((h, i) => `<th>${h}<br><small>(${need[i]} orang)</small></th>`).join('')}</tr>
         ${mem.map(n => `<tr><td class="ks-n">${esc(n) || '&nbsp;'}</td>${cols.map(() => '<td><span class="lu-box"></span></td>').join('')}</tr>`).join('')}</table>
@@ -2797,7 +2841,7 @@ async function viewKadSkor(t) {
     return `<div class="ks-card">
       <div class="ks-top"><div><b>${esc(t.name)}</b><br><span>${esc(c.short || '')} · ${esc(E.matchCode(m) || '')} · ${esc(E.stageLabel(t, m))}</span></div><img src="${K.qrDataURL(base + m.id, 120)}" alt=""></div>
       <div class="ks-vs"><b>${esc(E.pname(t, m.a))}</b> <span>lwn</span> <b>${esc(E.pname(t, m.b))}</b></div>
-      <div class="ks-meta">${m.px ? `Sesi: <b>${m.session}</b> &nbsp; Meja: <b>${esc(String(m.table || '').replace(/^Meja\s*/i, ''))}</b> &nbsp; Masa: <b>${esc(E.sessionTime(t, m.session))}</b>${LV.umpireOf(t, m, U) ? ` &nbsp; Pengadil: <b>${esc(E.pname(t, LV.umpireOf(t, m, U)))}</b>` : ''}` : 'Meja: ______ &nbsp; Masa: ________'} &nbsp; Format: ${esc(f.label.replace(/ \(.*\)/, ''))}${h && h.n && !h.pending && !h.missing ? ` &nbsp; Handicap: <b>${esc(E.pname(t, h.to))}</b> mula ${h.n}-0` : ''}</div>
+      <div class="ks-meta">${m.session ? `Sesi: <b>${m.session}</b> &nbsp; <b>${esc(tableTxt(t, m))}</b>${m.px ? '' : ' <small>(anggaran)</small>'} &nbsp; Masa: <b>${esc(E.sessionTime(t, m.session))}</b>${LV.umpireOf(t, m, U) ? ` &nbsp; Pengadil: <b>${esc(E.pname(t, LV.umpireOf(t, m, U)))}</b>` : ''}` : 'Meja: ______ &nbsp; Masa: ________'} &nbsp; Format: ${esc(f.label.replace(/ \(.*\)/, ''))}${h && h.n && !h.pending && !h.missing ? ` &nbsp; Handicap: <b>${esc(E.pname(t, h.to))}</b> mula ${h.n}-0` : ''}</div>
       ${m.rubbers.map((_, i) => `${team ? `<div class="ks-rub">${esc(E.rubberLabel(t, i))}</div>` : ''}${grid(i)}`).join('')}
       <div class="ks-foot"><span>Pemenang: ______________________</span><span>Tandatangan pengadil: ______________</span></div>
     </div>`;
@@ -3333,9 +3377,15 @@ document.addEventListener('keydown', e => { if (!document.body.classList.contain
 // ---------- Jadual (ringkas, ikut portal) ----------
 let jdSel = null, jdSes = '';
 function viewJadual(t) {
-  const head = section('Jadual', 'Jadual Perlawanan') + (canEdit(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><a class="pill-btn light small" href="#/t/${t.id}/kadskor">🖨️ Kad skor bercetak (sandaran)</a>${E.isTeam(t) ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Borang susunan pemain</a>` : ''}</div>` : '');
+  const head = section('Jadual', 'Jadual Perlawanan') + (canEdit(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><a class="pill-btn light small" href="#/t/${t.id}/kadskor">🖨️ Kad skor bercetak (sandaran)</a>${E.isTeam(t) ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Borang susunan pemain</a>` : ''}</div>` : '')
+    + (t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px;gap:6px"><button type="button" class="pill-btn small" style="background:#25d366;color:#fff" id="jdWa">💬 Kongsi jadual ke WhatsApp</button><button type="button" class="pill-btn light small" id="jdCp">📋 Salin</button></div>` : '');
   const mxHead = E.isMixer(t) && t.matches.length ? `<div class="row noprint" style="margin:-4px 0 10px"><button class="pill-btn orange small" data-mxs="1"><span class="dot"></span>▶▶ Tonton undian semua sesi</button></div>` : '';
   const all = t.matches.filter(m => m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE');
+  setTimeout(() => {
+    const wa = document.getElementById('jdWa'), cp = document.getElementById('jdCp');
+    if (wa) wa.onclick = () => window.open(waLink(scheduleMessage(t)), '_blank');
+    if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(scheduleMessage(t)); toast('Jadual disalin. Tampal di group WhatsApp.'); } catch { prompt('Salin jadual:', scheduleMessage(t)); } };
+  }, 0);
   if (!all.length) { $app.innerHTML = head + `<div class="card"><p class="muted">Jadual belum dijana.${canAdmin(t) ? ' Jana kumpulan dan jadual di tab ⚙️ Tetapan.' : ''}</p></div>`; return; }
   const opts = [...t.groups.map(g => [g.name, t.format === 'rr' ? 'Liga' : `Kumpulan ${g.name}`]),
     ...(t.rounds.ko ? [['K', 'Kalah mati']] : []), ...(t.rounds.pool ? [['L', 'Pool kalah']] : []), ['ALL', 'Semua perlawanan']];
@@ -3344,7 +3394,7 @@ function viewJadual(t) {
   const NS = E.lastSession(t), U = LV.umpirePlan(t);
   const rows = all.filter(inSel).filter(m => !jdSes || m.session === +jdSes)
     .sort((x, y) => (x.session || 999) - (y.session || 999) || String(x.table).localeCompare(String(y.table), 'ms', { numeric: true }));
-  const tno = m => m.lt || (m.table ? (m.table.match(/\d+/) || [''])[0] : '');
+  const tno = m => m.lt ? (pairMode(t, m) && m.xt && Object.values(m.xt).length ? `${m.lt}&${Object.values(m.xt).join('&')}` : m.lt) : (m.table ? tableTxt(t, m).replace(/^Meja\s*/, '').replace(/ & /g, '&') : '');
   $app.innerHTML = `${head}${mxHead}
     <div class="card soft noprint"><div class="grid2">
       <div><label style="margin-top:0">Pilih</label><select id="jdSel">${opt(Object.fromEntries(opts), jdSel)}</select></div>
