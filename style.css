@@ -947,3 +947,8 @@ body.tv .as-bar { display:none; }
 .i-prize { display:grid; gap:4px; font-size:14px; } .i-prize div { display:flex; gap:8px; align-items:baseline; }
 
 .lu-line { display:inline-block; width:120px; border-bottom:1.5px solid #111; height:16px; vertical-align:bottom; } .lu-line.w { width:95%; }
+
+.ks-mat.team td { height:54px; vertical-align:top; padding:0; }
+.ks-mat.team td.l { vertical-align:middle; white-space:normal; line-height:1.2; padding:3px 5px; } .ks-mat.team td.l small { font-size:9px; color:#444; }
+.ks-rs { display:flex; flex-direction:column; height:100%; } .ks-rs span { flex:1; border-bottom:1px dashed #999; text-align:left; padding:1px 3px; } .ks-rs span:last-child { border:0; }
+.ks-rs i { font-style:normal; font-size:9px; font-weight:800; color:#555; }

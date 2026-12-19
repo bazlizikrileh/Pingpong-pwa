@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.69.3';
+const VERSION = '3.70.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1506,7 +1506,7 @@ function viewGroups(t) {
   $app.innerHTML = `
     ${section('Keputusan', t.format === 'rr' ? 'Kedudukan Liga' : 'Peringkat Kumpulan')}
     <div class="card noprint"><div class="btn-stack">
-      ${t.format !== 'rr' ? '<button class="pill-btn" id="playG"><span class="dot"></span>▶ Tonton cabutan</button><button type="button" class="pill-btn" data-dimg="1" style="background:#25d366;color:#fff"><span class="dot"></span>🖼️ Gambar undian</button>' : ''}
+      ${t.format !== 'rr' ? '<button class="pill-btn" id="playG"><span class="dot"></span>▶ Tonton cabutan</button><button type="button" class="pill-btn" data-dimg="1" style="background:#25d366;color:#fff"><span class="dot"></span>🖼️ Gambar undian</button>' : ''}${canEdit(t) ? `<a class="pill-btn light" href="#/t/${t.id}/kadskor/mat">🖨️ Matriks sandaran</a>` : ''}
       <button class="pill-btn orange" id="imgs"><span class="dot"></span>Gambar kedudukan</button>
     </div><div id="imgOut" class="imgs"></div></div>
     ${t.groups.map((g, gi) => `<div class="card">
@@ -2831,17 +2831,24 @@ let _kdSel = 'pending';
 // Matriks kosong untuk dicetak (sandaran): kumpulan / liga / regu bertukar; senarai kalah mati
 function blankMatrices(t) {
   const c = clubOf(t), head = (title, sub) => `<div class="ks-mh"><div><b>${esc(t.name)}</b> · ${esc(c.short || '')}<br><span>${esc(sub || '')}</span></div><h3>${title}</h3></div>`;
+  // trio/kuartet: setiap petak dibahagi kepada perlawanan (S / D); kedudukan "beza set": lajur set menang/kalah & beza mata
+  const team = E.isTeam(t), SR = t.rankRule === 'sets';
+  const ty = team ? E.rubberTypes(t) : [], nS = ty.filter(x => x === 'S').length;
+  const rl = ty.map((x, i) => x === 'D' ? 'D' : nS > 1 ? 'S' + ty.slice(0, i + 1).filter(z => z === 'S').length : 'S');
+  const cell = d => d ? '' : team ? `<div class="ks-rs">${rl.map(x => `<span><i>${x}</i></span>`).join('')}</div>` : '';
+  const xcols = SR ? ['Set M', 'Set K', 'Set ±', 'Mata ±', 'Kdd'] : ['M', 'K', '±Set', 'Mata', 'Kdd'];
   const mat = (names, note) => { const n = names.length;
-    return `<table class="ks-mat"><thead><tr><th class="l">${esc(UNIT(t))}</th>${names.map((_, i) => `<th>${i + 1}</th>`).join('')}<th class="x">M</th><th class="x">K</th><th class="x">±Set</th><th class="x">Mata</th><th class="x">Kdd</th></tr></thead>
-      <tbody>${names.map((nm, i) => `<tr><td class="l"><b>${i + 1}.</b> ${esc(nm)}</td>${names.map((_, j) => `<td class="${i === j ? 'd' : ''}"></td>`).join('')}<td></td><td></td><td></td><td></td><td></td></tr>`).join('')}</tbody></table>
+    return `<table class="ks-mat${team ? ' team' : ''}"><thead><tr><th class="l">${esc(UNIT(t))}</th>${names.map((_, i) => `<th>${i + 1}</th>`).join('')}${xcols.map(x => `<th class="x">${x}</th>`).join('')}</tr></thead>
+      <tbody>${names.map((nm, i) => `<tr><td class="l"><b>${i + 1}.</b> ${typeof nm === 'object' ? nm.html : esc(nm)}</td>${names.map((_, j) => `<td class="${i === j ? 'd' : ''}">${cell(i === j)}</td>`).join('')}${'<td></td>'.repeat(xcols.length)}</tr>`).join('')}</tbody></table>
       <p class="ks-note">${note}</p>`; };
+  const teamNote = `Tulis skor set setiap perlawanan dari sudut ${esc(UNIT(t).toLowerCase())} baris menentang ${esc(UNIT(t).toLowerCase())} lajur: <b>${rl.join('</b>, <b>')}</b> (cth. S <b>2-1</b>, D <b>0-3</b>). Isi juga petak bertentangan (S 1-2, D 3-0). ${SR ? 'Kedudukan: (1) beza set, (2) beza mata permainan, (3) bersemuka.' : 'Menang 2-0: 3 mata, seri 1-1: 1 mata, kalah 0.'}`;
   const out = [];
   if (E.isMixer(t)) {
     out.push(`<div class="ks-msheet${t.individuals.length > 10 ? ' wide' : ''}">${head('Matriks keputusan — sebagai pasangan', `${t.individuals.length} pemain · ${E.fmtFor(t, 'group').label}`)}
       ${mat(t.individuals.map(x => x.name), 'Tulis skor set (cth. <b>2-1</b>) di petak pemain baris apabila <b>berpasangan dengan</b> pemain lajur. Setiap pasangan bertemu sekali sahaja, jadi isi kedua-dua petak (baris & lajur) dengan skor yang sama. Menang 3 mata, kalah 0.')}</div>`);
   } else if (t.groups.length) {
     t.groups.forEach(g => out.push(`<div class="ks-msheet${g.members.length > 10 ? ' wide' : ''}">${head(t.format === 'rr' ? 'Matriks Liga' : `Matriks Kumpulan ${esc(g.name)}`, E.fmtFor(t, 'group').label)}
-      ${mat(g.members.map(id => E.pname(t, id)), 'Tulis skor set (cth. <b>2-1</b>) dari sudut pemain baris menentang pemain lajur. Isi juga petak bertentangan (cth. <b>1-2</b>). Menang 3 mata, kalah 0; jika mata sama, rujuk peraturan.')}</div>`));
+      ${mat(g.members.map(id => team ? { html: `${esc(E.pname(t, id))}<br><small>${esc(((E.pobj(t, id) || {}).members || []).join(', '))}</small>` } : E.pname(t, id)), team ? teamNote : 'Tulis skor set (cth. <b>2-1</b>) dari sudut pemain baris menentang pemain lajur. Isi juga petak bertentangan (cth. <b>1-2</b>). Menang 3 mata, kalah 0; jika mata sama, rujuk peraturan.')}</div>`));
   }
   const ko = t.matches.filter(m => m.stage !== 'group');
   if (ko.length) {
