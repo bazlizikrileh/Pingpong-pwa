@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.65.0';
+const VERSION = '3.66.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -802,7 +802,7 @@ function viewParticipants(t) {
   $app.innerHTML = `${section('Peserta', `Senarai ${unit}`)}
     <div class="card">${E.isMixer(t) ? (t.individuals.length ? `<div class="mlist">${t.individuals.map((x, i) => `<div class="list-item"><span class="row" style="flex-wrap:nowrap"><span class="muted small" style="width:22px">${i + 1}.</span>${pn(t, x.id)}</span><span class="muted small">${esc(x.unit || '')}</span></div>`).join('')}</div>` : '<p class="muted">Senarai belum diterbitkan.</p>') : t.participants.length ? `<div class="mlist">${t.participants.map((p, i) => `<div class="list-item"><span class="row" style="flex-wrap:nowrap"><span class="muted small" style="width:22px">${i + 1}.</span>${pn(t, p.id)}</span>
       <span class="muted small" style="text-align:right">${esc(E.isTeam(t) ? p.members.join(', ') : p.unit || '')}${t.hcMode === 'manual' && p.hc ? ` · HC ${p.hc}` : ''}</span></div>`).join('')}</div>` : '<p class="muted">Senarai belum diterbitkan.</p>'}
-      ${E.usesDraw(t) && !E.isMixer(t) && t.participants.length ? '<div class="btn-stack" style="margin-top:12px"><button class="pill-btn" id="playU"><span class="dot"></span>▶ Tonton undian</button></div>' : ''}
+      ${E.usesDraw(t) && !E.isMixer(t) && t.participants.length ? '<div class="btn-stack" style="margin-top:12px"><button class="pill-btn" id="playU"><span class="dot"></span>▶ Tonton undian</button><button type="button" class="pill-btn orange" data-dimg="1"><span class="dot"></span>🖼️ Gambar undian</button></div>' : ''}
     </div>
     <details class="info-fold"${location.hash.endsWith('/peraturan') ? ' open' : ''}><summary class="section-title">ℹ️ Maklumat &amp; Peraturan</summary>${infoHtml(t)}</details>
     <p class="muted small">Penganjur: tekan <b>Log masuk</b> di atas untuk mengurus pertandingan ini.</p>`;
@@ -828,7 +828,7 @@ function viewSetupCore(t, part = 'tetapan') {
     : draw
     ? `<h3>${unit} (${t.participants.length})</h3>${plist || `<p class="muted">Belum diundi. ${t.individuals.length ? `${t.individuals.length} individu sedia${t.individuals.length % (E.isTeam(t) ? Number(t.teamSize) || 3 : 2) ? ` <b style="color:#b3261e">(perlu gandaan ${E.isTeam(t) ? Number(t.teamSize) || 3 : 2})</b>` : ''}. Tekan <b>Undi ${unit.toLowerCase()}</b> di bawah.` : 'Tambah senarai individu di bawah.'}</p>
        ${t.individuals.length ? `<div class="mlist">${t.individuals.map((x, i) => `<div class="list-item"><span class="row" style="flex-wrap:nowrap"><span class="muted small" style="width:22px">${i + 1}.</span>${pn(t, x.id)}</span><span class="muted small">${esc([x.unit, E.lvScheme(t) ? E.levelOf(t, x.name) : x.lv].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>` : ''}`}
-       ${t.participants.length && !E.isMixer(t) ? `<button type="button" class="pill-btn small" id="playU"><span class="dot"></span>▶ Tonton undian</button>` : ''}${E.isTeam(t) && t.participants.length ? ` <a class="pill-btn small orange" href="#/t/${t.id}/kadskor/lu"><span class="dot"></span>📝 Pautan kapten &amp; borang susunan</a>` : ''}`
+       ${t.participants.length && !E.isMixer(t) ? `<button type="button" class="pill-btn small" id="playU"><span class="dot"></span>▶ Tonton undian</button> <button type="button" class="pill-btn small orange" data-dimg="1"><span class="dot"></span>🖼️ Gambar undian</button>` : ''}${E.isTeam(t) && t.participants.length ? ` <a class="pill-btn small orange" href="#/t/${t.id}/kadskor/lu"><span class="dot"></span>📝 Pautan kapten &amp; borang susunan</a>` : ''}`
     : `<h3>${unit} (${t.participants.length})</h3>${plist || '<p class="muted">Belum ada peserta. Tambah di bawah.</p>'}`;
   const P = part === 'pemain';
   $app.innerHTML = P ? `
@@ -1505,7 +1505,7 @@ function viewGroups(t) {
   $app.innerHTML = `
     ${section('Keputusan', t.format === 'rr' ? 'Kedudukan Liga' : 'Peringkat Kumpulan')}
     <div class="card noprint"><div class="btn-stack">
-      ${t.format !== 'rr' ? '<button class="pill-btn" id="playG"><span class="dot"></span>▶ Tonton cabutan</button>' : ''}
+      ${t.format !== 'rr' ? '<button class="pill-btn" id="playG"><span class="dot"></span>▶ Tonton cabutan</button><button type="button" class="pill-btn" data-dimg="1" style="background:#25d366;color:#fff"><span class="dot"></span>🖼️ Gambar undian</button>' : ''}
       <button class="pill-btn orange" id="imgs"><span class="dot"></span>Gambar kedudukan</button>
     </div><div id="imgOut" class="imgs"></div></div>
     ${t.groups.map((g, gi) => `<div class="card">
@@ -1520,6 +1520,66 @@ function viewGroups(t) {
   document.getElementById('imgs').onclick = () => standingsImages(t);
 }
 
+// 🖼️ Gambar keputusan undian (trio/regu + kumpulan) untuk dikongsi ke group WhatsApp
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-dimg]'); if (!b || !_cur) return;
+  e.preventDefault(); const t = load(_cur); if (t) drawResultImage(t);
+});
+async function drawResultImage(t) {
+  const md = document.getElementById('modal');
+  md.innerHTML = '<div class="sheet"><p class="muted">Menyediakan gambar…</p></div>'; md.hidden = false;
+  try { await document.fonts.ready; } catch {}
+  const logos = await Promise.all(clubOf(t).logos.map(src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; })));
+  const W = 1080, F = 'Outfit, system-ui, sans-serif', team = E.usesDraw(t) && !E.isMixer(t);
+  const G = t.groups.length && t.format !== 'rr' ? t.groups : [{ name: '', members: t.participants.map(p => p.id) }];
+  const cols = G.length > 1 ? 2 : 1, cw = (W - 60 - (cols - 1) * 20) / cols, rowH = team ? 74 : 52;
+  const cardH = g => 70 + rowH * g.members.length + 14;
+  const lines = []; for (let i = 0; i < G.length; i += cols) lines.push(G.slice(i, i + cols));
+  const H = 210 + lines.reduce((a, l) => a + Math.max(...l.map(cardH)) + 20, 0) + 60;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const fit = (s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 1 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#0f1d3a'; c.fillRect(0, 0, W, 180); c.fillStyle = '#ff7a1a'; c.fillRect(0, 180, W, 6);
+  let lx = 30;
+  for (const lg of logos.filter(Boolean)) {
+    c.fillStyle = '#fff'; rr(lx, 30, 120, 120, 16); c.fill();
+    const k = Math.min(104 / lg.width, 104 / lg.height); c.drawImage(lg, lx + (120 - lg.width * k) / 2, 30 + (120 - lg.height * k) / 2, lg.width * k, lg.height * k); lx += 134;
+  }
+  const tx = lx + 12;
+  c.fillStyle = '#fff'; c.font = `800 44px ${F}`; c.fillText(team && t.groups.length > 1 ? `Undian ${UNIT(t)} & Kumpulan` : team ? `Undian ${UNIT(t)}` : 'Undian Kumpulan', tx, 78);
+  c.font = `600 28px ${F}`; c.fillText(fit(t.name, W - tx - 30), tx, 118);
+  c.font = `400 21px ${F}`; c.fillStyle = '#c9d3e6'; c.fillText(fit([t.date ? fmtDate(t.date) : '', clubOf(t).short].filter(Boolean).join(' · '), W - tx - 30), tx, 154);
+  const hue = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+  let y = 210;
+  for (const l of lines) {
+    l.forEach((g, ci) => {
+      const x = 30 + ci * (cw + 20);
+      c.fillStyle = '#fff'; rr(x, y, cw, cardH(g), 18); c.fill();
+      c.fillStyle = '#0f1d3a'; c.font = `800 30px ${F}`; c.fillText(g.name ? `Kumpulan ${g.name}` : `Senarai ${UNIT(t)}`, x + 22, y + 48);
+      g.members.forEach((id, i) => {
+        const p = E.pobj(t, id) || { name: E.pname(t, id), members: [] }, ry = y + 70 + i * rowH;
+        if (i) { c.fillStyle = '#eceef3'; c.fillRect(x + 20, ry - 2, cw - 40, 2); }
+        const tag = E.isTeam(t) ? 'T' + ((p.name.match(/\d+/) || [i + 1])[0]) : String(i + 1);
+        c.fillStyle = avColor(p.name); rr(x + 20, ry + 10, 48, 48, 12); c.fill();
+        c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `800 ${tag.length > 2 ? 18 : 21}px ${F}`; c.fillText(tag, x + 44, ry + 42); c.textAlign = 'left';
+        c.fillStyle = '#1b2236'; c.font = `800 24px ${F}`; c.fillText(fit(p.name, cw - 110), x + 82, team ? ry + 32 : ry + 42);
+        if (team && (p.members || []).length) { c.fillStyle = '#5b6375'; c.font = `500 19px ${F}`; c.fillText(fit(p.members.join(' · '), cw - 110), x + 82, ry + 60); }
+      });
+    });
+    y += Math.max(...l.map(cardH)) + 20;
+  }
+  c.fillStyle = '#8a8f99'; c.font = `400 17px ${F}`; c.fillText('Dijana oleh Pingpong Portal · ' + appUrl(`t/${t.id}`).replace(/^https?:\/\//, ''), 30, H - 26);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const file = new File([blob], `undian-${(t.name || 'pertandingan').replace(/[^\w-]+/g, '-').slice(0, 40)}.png`, { type: 'image/png' }), url = URL.createObjectURL(blob);
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🖼️ Gambar undian</h3><button class="pill-btn light small" id="diX">✕</button></div>
+    <img src="${url}" alt="Gambar undian" style="width:100%;border-radius:12px;margin-top:10px">
+    <div class="row" style="gap:6px;margin-top:10px">${canShare ? '<button class="pill-btn small" style="background:#25d366;color:#fff" id="diSh">📲 Kongsi ke WhatsApp</button>' : ''}<a class="pill-btn light small" href="${url}" download="${file.name}">⬇️ Muat turun</a></div>
+    ${canShare ? '' : '<p class="muted small" style="margin:6px 0 0">Muat turun gambar, kemudian hantar dalam group WhatsApp.</p>'}</div>`;
+  md.onclick = ev => { if (ev.target === md || ev.target.id === 'diX') { md.hidden = true; md.innerHTML = ''; } };
+  const sh = document.getElementById('diSh'); if (sh) sh.onclick = () => navigator.share({ files: [file], title: t.name, text: `Keputusan undian · ${t.name}` }).catch(() => {});
+}
 // Gambar kedudukan: PNG 1080 px, 4 kumpulan setiap gambar
 async function standingsImages(t) {
   const out = document.getElementById('imgOut');
