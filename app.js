@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.61.2';
+const VERSION = '3.61.3';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1692,6 +1692,21 @@ function rankingHtml(t, brief) {
 }
 
 // ---------- Peraturan & panduan ----------
+// Kalah mati (bukan bracket cermin): ikut bilangan layak sebenar & kaedah kedudukan yang dipilih
+function koRuleText(t) {
+  const G = t.groups.length, q = Number(t.qualifyPerGroup) || 2, bt = Number(t.bestThirds) || 0, Q = G * q + bt;
+  const pow2 = n => n > 0 && (n & (n - 1)) === 0, sizes = new Set(t.groups.map(g => g.members.length));
+  const crit = t.rankRule === 'sets' ? 'beza set, kemudian beza mata permainan' : 'mata, kemudian beza menang-kalah perlawanan, set dan mata permainan';
+  const out = [];
+  if (G) out.push(`${q === 1 ? 'Johan' : q === 2 ? 'Johan dan naib johan' : `${q} teratas`} setiap kumpulan layak ke kalah mati${bt ? `, bersama ${bt} tempat ketiga terbaik` : ''} (${Q} ${E.isTeam(t) ? E.teamWord(t).toLowerCase() : 'peserta'}).`);
+  if (G === 2 && q === 2 && !bt) out.push(`Separuh akhir: johan Kumpulan ${t.groups[0].name} lwn naib johan Kumpulan ${t.groups[1].name}, dan johan Kumpulan ${t.groups[1].name} lwn naib johan Kumpulan ${t.groups[0].name}. Pemenang separuh akhir bertemu di perlawanan akhir.`);
+  else {
+    if (!pow2(Q)) out.push(`BYE diberi kepada johan kumpulan terbaik (ikut ${crit}).`);
+    out.push('Johan dan naib johan dari kumpulan yang sama diletakkan di separuh bracket berbeza.');
+  }
+  if (G > 1 && sizes.size > 1) out.push('Jika saiz kumpulan tidak sama, perbandingan antara kumpulan tidak mengambil kira keputusan menentang pemain tempat terakhir kumpulan yang lebih besar.');
+  return 'Kalah mati: ' + out.join(' ');
+}
 function rulesOf(t) {
   const gf = E.SET_FORMATS[t.groupFormat].label, kf = E.SET_FORMATS[t.koFormat].label;
   const rules = [];
@@ -1709,14 +1724,14 @@ function rulesOf(t) {
   else if (t.format === 'ko') rules.push(`Kalah mati sahaja: ${kf}.`);
   else {
     rules.push(`Format perlawanan - peringkat kumpulan: ${gf}; kalah mati: ${kf}.`);
-    rules.push(t.koMode !== 'U' && E.canMirror(t)
+    rules.push(t.koMode !== 'U' && E.canMirror(t) && t.groups.length > 2
       ? 'Kalah mati (bracket cermin): johan setiap kumpulan menentang naib johan kumpulan cermin (A1 lwn naib johan kumpulan terakhir, B1 lwn kumpulan kedua terakhir, dan seterusnya). Johan kumpulan berselang-seli: A, C, E… di separuh atas dan B, D, F… di separuh bawah, jadi A1 dan B1 hanya boleh bertemu di final. Johan dan naib johan dari kumpulan yang sama sentiasa berada di separuh bracket berbeza.'
-      : `Kalah mati: BYE diberi kepada johan kumpulan terbaik (ikut mata, kemudian beza menang-kalah perlawanan, set dan mata permainan). Johan dan naib johan dari kumpulan yang sama diletakkan di separuh bracket berbeza.${t.bestThirds ? ` ${t.bestThirds} tempat ketiga terbaik turut layak.` : ''} Jika saiz kumpulan tidak sama, perbandingan antara kumpulan tidak mengambil kira keputusan menentang pemain tempat terakhir kumpulan yang lebih besar.`);
+      : koRuleText(t));
     if (t.pool !== '0') rules.push(`Pool kalah: ${t.pool === '34' ? 'peserta tempat ketiga yang tidak layak ke kalah mati utama dan semua peserta tempat keempat' : 'peserta tempat ketiga yang tidak layak ke kalah mati utama'} bermain kalah mati berasingan menggunakan format kalah mati yang sama. BYE (jika ada) diberi kepada peserta terbaik.`);
   }
   if (!E.isMixer(t)) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
     : t.tieFormat === 'SSD' ? `Pertemuan ${E.teamWord(t).toLowerCase()}: Single 1 + Single 2 + Double, ketiga-tiga dimainkan. Setiap ahli bermain sekali sahaja (dua pemain single, dua lagi double). Setiap perlawanan: menang 3 markah, seri (1-1) 1 markah, kalah 0. Pemenang pertemuan = jumlah markah tertinggi. ${t.tieRule === 'next' ? 'Jika markah sama: beza set, kemudian jumlah mata.' : 'Jika markah sama di peringkat kumpulan: seri.'} Kedudukan kumpulan: jumlah markah, kemudian beza set, kemudian bersemuka. Kalah mati: jika markah sama, penentu beza set, kemudian jumlah mata.`
-    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu. Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
+    : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu.${t.rankRule === 'sets' ? ` ${/^F/.test(t.groupFormat) ? 'Semua set dimainkan dan s' : 'S'}etiap set yang dimenangi dikira untuk kedudukan kumpulan (mata pertemuan — menang 2-0: 3, seri 1-1: 1, kalah: 0 — dipaparkan sebagai rujukan sahaja).` : ' Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.'}${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
   if (!E.isMixer(t) && t.rankRule === 'sets' && t.groups.length) rules.push('Kedudukan kumpulan ditentukan mengikut turutan: (1) beza set (jumlah set menang tolak set kalah dalam semua pertemuan), (2) beza mata permainan, (3) keputusan bersemuka (pertemuan sesama pihak yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka).');
   if (E.thirdMatchOf(t) || (t.thirdMatch && t.format !== 'rr')) rules.push(`Tempat ketiga ditentukan melalui perlawanan antara dua pihak yang kalah di separuh akhir (${kf}), dimainkan sebelum perlawanan akhir.`);
   if (!E.isMixer(t) && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
