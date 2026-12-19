@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.68.1';
+const VERSION = '3.68.2';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1971,14 +1971,21 @@ if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-tut]'); if (!b) return;
   e.preventDefault(); e.stopPropagation(); openTut(b.dataset.tut);
 });
+const _tutBlob = {};
 function openTut(f) {
   {
     const v = TUTS.find(x => x.f === f); if (!v) return;
     const md = document.getElementById('modal');
     md.innerHTML = `<div class="sheet tut-sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎬 ${esc(v.title)}</h3><button class="pill-btn light small" id="tutX">✕</button></div>
-      <video src="tutorial/${v.f}.mp4" poster="tutorial/${v.f}.jpg" controls autoplay playsinline preload="metadata"></video>
+      <video poster="tutorial/${v.f}.jpg" controls playsinline preload="none"></video><p class="muted small" id="tutLd" style="margin:6px 0 0">⏳ Memuatkan video…</p>
       <div class="row" style="gap:6px;margin-top:8px"><a class="pill-btn small" style="background:#25d366;color:#fff" target="_blank" rel="noopener" href="${esc(waLink(`🎬 Video tutorial: *${v.title}*\n${tutUrl(v.f)}`))}">💬 Kongsi ke WhatsApp</a></div></div>`;
     md.hidden = false;
+    // muat turun penuh dahulu (fail kecil) → boleh seret ke mana-mana saat walaupun pelayan tidak menyokong strim separa
+    const vd = md.querySelector('video'), ld = md.querySelector('#tutLd');
+    const go = url => { if (!md.contains(vd)) return; vd.src = url; ld.remove(); vd.play().catch(() => {}); };
+    if (_tutBlob[v.f]) go(_tutBlob[v.f]);
+    else fetch(`tutorial/${v.f}.mp4`).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => go((_tutBlob[v.f] = URL.createObjectURL(b))))
+      .catch(() => { vd.src = `tutorial/${v.f}.mp4`; ld.textContent = ''; vd.play().catch(() => {}); });
     const close = () => { const vd = md.querySelector('video'); if (vd) vd.pause(); md.hidden = true; md.innerHTML = ''; };
     md.onclick = ev => { if (ev.target === md || ev.target.id === 'tutX') close(); };
   }
