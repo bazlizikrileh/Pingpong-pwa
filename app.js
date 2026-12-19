@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.66.1';
+const VERSION = '3.66.2';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1552,7 +1552,7 @@ async function scheduleImage(t) {
   c.font = `600 28px ${F}`; c.fillText(fit(t.name, W - tx - 30), tx, 118);
   const where = t.venue === 'X' ? t.venueName || '' : E.VENUES[t.venue] || '';
   c.font = `400 21px ${F}`; c.fillStyle = '#c9d3e6'; c.fillText(fit([d && !isNaN(d) ? `${HARI[d.getDay()]}, ${fmtDate(t.date)}` : '', where].filter(Boolean).join(' · '), W - tx - 30), tx, 154);
-  let y = 206;
+  let y = 206;   // tanpa masa: susunan sesi sahaja
   c.fillStyle = '#fff'; rr(24, y, W - 48, H - y - 90, 20); c.fill();
   y += 8;
   for (const r of rows) {
@@ -1561,7 +1561,6 @@ async function scheduleImage(t) {
       c.fillStyle = '#ffb02e'; c.font = `800 24px ${F}`; c.fillText('⚔  KALAH MATI', 60, y + 42);
     } else if (r.k === 's') {
       c.fillStyle = '#ff7a1a'; c.font = `800 26px ${F}`; c.fillText(`Sesi ${r.s}`, 52, y + 40);
-      c.fillStyle = '#5b6375'; c.font = `700 24px ${F}`; c.fillText(E.sessionTime(t, r.s), 160, y + 40);
       c.fillStyle = '#eceef3'; c.fillRect(52, y + 52, W - 104, 2);
     } else {
       const m = r.m, u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
@@ -1578,7 +1577,7 @@ async function scheduleImage(t) {
     }
     y += RH[r.k];
   }
-  c.fillStyle = '#5b6375'; c.font = `500 19px ${F}`; c.fillText('Masa & meja ialah anggaran. Ikut tab Langsung dalam portal untuk meja sebenar.', 30, H - 52);
+  c.fillStyle = '#5b6375'; c.font = `500 19px ${F}`; c.fillText('Meja ialah anggaran. Ikut tab Langsung dalam portal untuk meja sebenar.', 30, H - 52);
   c.fillStyle = '#8a8f99'; c.font = `400 17px ${F}`; c.fillText('Dijana oleh Pingpong Portal · ' + appUrl(`t/${t.id}/langsung`).replace(/^https?:\/\//, ''), 30, H - 24);
   const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
   const file = new File([blob], `jadual-${(t.name || 'pertandingan').replace(/[^\w-]+/g, '-').slice(0, 40)}.png`, { type: 'image/png' }), url = URL.createObjectURL(blob);
@@ -1946,12 +1945,12 @@ function scheduleMessage(t) {
   let ss = null, ko = false;
   for (const m of ms) {
     if (m.stage !== 'group' && !ko) { ko = true; L.push('', '⚔️ *KALAH MATI*'); }
-    if (m.session !== ss) { ss = m.session; L.push(`\n🕘 *Sesi ${ss} · ${E.sessionTime(t, ss)}*`); }
+    if (m.session !== ss) { ss = m.session; L.push(`\n🕘 *Sesi ${ss}*`); }
     const u = m.stage === 'group' ? LV.umpireOf(t, m, U) : '';
     const lbl = m.stage === 'group' ? (t.groups.length > 1 ? `Kump ${m.group}` : '') : E.roundName(t, m.bracket === 'p3' ? 'p3' : m.stage, m.round);
     L.push(`${E.matchCode(m) || ''} · ${tableTxt(t, m)}${lbl ? ' · ' + lbl : ''}\n   ${sideTxt(t, m, 'a')} lwn ${sideTxt(t, m, 'b')}${m.status === 'done' ? ' ✅' : ''}${u ? `\n   _Pengadil: ${E.pname(t, u)}_` : ''}`);
   }
-  L.push('', '📌 Masa & meja ialah anggaran. Ikut tab 🟢 Langsung untuk meja sebenar.', `🔗 ${appUrl(`t/${t.id}/langsung`)}`);
+  L.push('', '📌 Meja ialah anggaran. Ikut tab 🟢 Langsung untuk meja sebenar.', `🔗 ${appUrl(`t/${t.id}/langsung`)}`);
   return L.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 // 🎬 Video tutorial (sari kata + muzik, data contoh) — fail statik dalam /tutorial
