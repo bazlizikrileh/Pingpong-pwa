@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.63.0';
+const VERSION = '3.63.1';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -825,7 +825,7 @@ function viewSetupCore(t, part = 'tetapan') {
     : draw
     ? `<h3>${unit} (${t.participants.length})</h3>${plist || `<p class="muted">Belum diundi. ${t.individuals.length ? `${t.individuals.length} individu sedia${t.individuals.length % (E.isTeam(t) ? Number(t.teamSize) || 3 : 2) ? ` <b style="color:#b3261e">(perlu gandaan ${E.isTeam(t) ? Number(t.teamSize) || 3 : 2})</b>` : ''}. Tekan <b>Undi ${unit.toLowerCase()}</b> di bawah.` : 'Tambah senarai individu di bawah.'}</p>
        ${t.individuals.length ? `<div class="mlist">${t.individuals.map((x, i) => `<div class="list-item"><span class="row" style="flex-wrap:nowrap"><span class="muted small" style="width:22px">${i + 1}.</span>${pn(t, x.id)}</span><span class="muted small">${esc([x.unit, E.lvScheme(t) ? E.levelOf(t, x.name) : x.lv].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>` : ''}`}
-       ${t.participants.length && !E.isMixer(t) ? `<button type="button" class="pill-btn small" id="playU"><span class="dot"></span>▶ Tonton undian</button>` : ''}`
+       ${t.participants.length && !E.isMixer(t) ? `<button type="button" class="pill-btn small" id="playU"><span class="dot"></span>▶ Tonton undian</button>` : ''}${E.isTeam(t) && t.participants.length ? ` <a class="pill-btn small orange" href="#/t/${t.id}/kadskor/lu"><span class="dot"></span>📝 Pautan kapten &amp; borang susunan</a>` : ''}`
     : `<h3>${unit} (${t.participants.length})</h3>${plist || '<p class="muted">Belum ada peserta. Tambah di bawah.</p>'}`;
   const P = part === 'pemain';
   $app.innerHTML = P ? `
@@ -3183,7 +3183,7 @@ function viewLive(t) {
       <select id="meSel"><option value="">— pilih nama anda —</option>${people.map(p => `<option value="${p.id}" ${p.id === me ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       ${me && ls.get('pingpong:meAuto:' + t.id) && !ls.get('pingpong:meSet:' + t.id) ? '<p class="muted small" style="margin:6px 0 0">✨ Dipilih automatik daripada pendaftaran anda. Tukar di atas jika salah.</p>' : ''}
       ${stTxt}${me ? `<div style="margin-top:8px">${notifBtn('🔔 Beritahu saya bila tiba giliran')}</div>` : ''}</div>
-    <div class="row" style="justify-content:flex-end;margin-top:8px;gap:6px;flex-wrap:wrap">${edit ? `<a class="pill-btn brand small" href="#/t/${t.id}/status">📋 Status penganjur</a><a class="pill-btn light small" href="#/t/${t.id}/qr">🖨️ QR meja</a>` : ''}<a class="pill-btn light small" href="#/tv/${t.id}">📺 Mod TV</a></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px;gap:6px;flex-wrap:wrap">${edit ? `<a class="pill-btn brand small" href="#/t/${t.id}/status">📋 Status penganjur</a><a class="pill-btn light small" href="#/t/${t.id}/qr">🖨️ QR meja</a>${E.isTeam(t) && t.participants.length ? `<a class="pill-btn light small" href="#/t/${t.id}/kadskor/lu">📝 Pautan kapten</a>` : ''}` : ''}<a class="pill-btn light small" href="#/tv/${t.id}">📺 Mod TV</a></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><div class="section-title" style="margin:0">🟢 Sedang berlangsung <span class="muted small">(${live.length}/${T.length} meja)</span></div>
       ${edit && !allDone ? '<button class="pill-btn brand small" id="agih"><span class="dot"></span>▶️ Agih meja kosong</button>' : ''}</div>
     ${canAdmin(t) ? `<div class="row tb-set"><label>🏓 Meja digunakan</label><select id="ntSel">${opt({ 0: `Auto (${E.numTablesOf({ ...t, numTables: 0 })})`, 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8' }, t.numTables)}</select>
