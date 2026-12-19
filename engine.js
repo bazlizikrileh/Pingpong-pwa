@@ -659,10 +659,12 @@ export function groupBlock(t, m, N) {
   const sz = Math.floor(N / G), lo = gi * sz;
   return [lo, gi === G - 1 ? N : lo + sz];
 }
+// bracket awal sedia ada tanpa perlawanan tempat ketiga walaupun tetapan dihidupkan (sebelum kalah mati bermula)
+export const needsThird = t => !!t.thirdMatch && (t.rounds.ko || 0) >= 2 && !t.matches.some(m => m.bracket === 'p3') && !t.matches.some(m => m.bracket === 'ko' && m.status === 'done');
 export function planSchedule(t) {
   if (isMixer(t)) return; // jadual regu bertukar ditetapkan semasa jana pusingan
   // bracket awal sedia ada tanpa perlawanan tempat ketiga (dijana sebelum tetapan ini wujud) → tambah sebelum kalah mati bermula
-  if (t.thirdMatch && (t.rounds.ko || 0) >= 2 && !t.matches.some(m => m.bracket === 'p3') && !t.matches.some(m => m.bracket === 'ko' && m.status === 'done')) { syncThird(t); numberKO(t); }
+  if (needsThird(t)) { syncThird(t); numberKO(t); }
   const T = tablesOf(t), N = T.length;
   const real = id => id && id !== 'BYE';
   let s = 0;

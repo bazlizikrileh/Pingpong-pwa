@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.69.2';
+const VERSION = '3.69.3';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -359,6 +359,7 @@ function render(keep = false) {
       location.hash = '#/'; return;
     }
     if (store.isCloud(t.id) && canEdit(t)) cloud.watchSubmissions(t.id);
+    if (canAdmin(t) && E.needsThird(t)) { E.planSchedule(t); save(t); }   // tambah perlawanan tempat ketiga yang tertinggal (sekali, disimpan)
     _cur = t.id;
     applyTheme(t);
     const page = parts[2] || defaultPage(t);
