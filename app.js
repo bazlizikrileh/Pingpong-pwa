@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.72.0';
+const VERSION = '3.73.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -462,11 +462,14 @@ function playGroupDraw(t) {
   const G = t.groups;
   if (!G.length) return toast('Kumpulan belum dijana');
   const seq = [];
-  G.forEach((g, gi) => g.members.forEach((id, r) => seq.push({ box: gi, slot: r, name: E.pname(t, id), head: 'KAD DICABUT' })));
+  const tier = t.grpDraw === 'lv' && t.drawOrder && t.drawOrder.tier;
+  G.forEach((g, gi) => g.members.forEach((id, r) => seq.push({ box: gi, slot: r, tier: tier && tier[id] != null ? tier[id] : r, name: E.pname(t, id), head: tier ? `PUSINGAN ${(tier[id] ?? r) + 1} · KAD DICABUT` : 'KAD DICABUT' })));
+  const bySeq = s => { const by = {}; s.forEach(x => (by[x.tier] = by[x.tier] || []).push(x)); return Object.keys(by).map(Number).sort((a, b) => a - b).flatMap(r => shuffleSeq(by[r])); };
   playDeal({
-    title: 'Cabutan Kumpulan', subtitle: subtitleOf(t), logos: clubOf(t).logos,
-    intro: '<small>Semua nama dimasukkan ke dalam satu dek kad dan dikocok. Kad dicabut satu persatu secara rawak — setiap kumpulan diisi seorang dahulu sebelum pusingan seterusnya; tempat setiap nama hanya diketahui bila kad masuk.</small>',
-    boxes: G.map(g => ({ label: `Kumpulan ${g.name}`, slots: g.members.length, slotLabels: g.members.map((_, r) => g.name + (r + 1)) })), seq: roundSeq(seq), hideTo: true, speed: 900, sound: true, music: true, scene: true,
+    title: tier ? 'Cabutan Kumpulan (Imbang ikut Tahap)' : 'Cabutan Kumpulan', subtitle: subtitleOf(t), logos: clubOf(t).logos,
+    intro: tier ? '<small>Nama disusun mengikut tahap, dari yang terkuat. Setiap pusingan memberi seorang pemain kepada setiap kumpulan — yang lebih kuat ke kumpulan berjumlah tahap paling rendah — supaya kekuatan kumpulan seimbang. Kedudukan dalam kumpulan dirawak.</small>'
+      : '<small>Semua nama dimasukkan ke dalam satu dek kad dan dikocok. Kad dicabut satu persatu secara rawak — setiap kumpulan diisi seorang dahulu sebelum pusingan seterusnya; tempat setiap nama hanya diketahui bila kad masuk.</small>',
+    boxes: G.map(g => ({ label: `Kumpulan ${g.name}`, slots: g.members.length, slotLabels: g.members.map((_, r) => g.name + (r + 1)) })), seq: tier ? bySeq(seq) : roundSeq(seq), hideTo: true, speed: 900, sound: true, music: true, scene: true,
   });
 }
 function playUnitDraw(t) {
@@ -677,6 +680,7 @@ function settingsFormAll(t, locked) {
         <div><label>Saiz kumpulan</label><select name="groupSize" ${dis}>${opt({ 4: 'Maks. 4', 5: 'Maks. 5' }, t.groupSize)}</select></div>
         <div><label>Bilangan kumpulan</label><select name="numGroups" ${dis}>${opt({ 0: 'Auto (ikut saiz)', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8' }, t.numGroups)}</select></div>
         <div><label>Tempat ke-3 terbaik layak</label><select name="bestThirds" ${dis}>${opt({ 0: 'Tiada', 2: '2 terbaik', 4: '4 terbaik', 6: '6 terbaik', 8: '8 terbaik' }, t.bestThirds)}</select></div>
+        <div><label>Undian kumpulan</label><select name="grpDraw" ${dis}>${opt({ '': 'Rawak', lv: 'Imbang ikut tahap' }, t.grpDraw || '')}</select></div>
         <div><label>Susunan kalah mati</label><select name="koMode">${opt({ M: 'Cermin (automatik)', U: 'Undian' }, t.koMode)}</select></div>
         <div><label>Peserta pool kalah</label><select name="pool">${opt(POOL, t.pool)}</select></div>
         <div><label>Susunan pool kalah</label><select name="poolMode">${opt({ M: 'Cermin (automatik)', U: 'Undian' }, t.poolMode)}</select></div>
@@ -758,7 +762,7 @@ function readSettings(form, t) {
     t.entryMode = v('entryMode'); t.teamSize = Number(v('teamSize')) || 3; t.format = v('format');
     if (t.entryMode === 'mixer') { t.format = 'rr'; t.mixRounds = Math.max(0, Math.min(40, Number(v('mixRounds')) || 0)); t.mixLv = v('mixLv') || ''; if (form.mixFast) t.mixFast = form.mixFast.checked; if (!['3', '5', 'F3'].includes(t.groupFormat)) t.groupFormat = '3'; E.relevel(t); }
     t.tieFormat = t.teamSize >= 4 ? v('tieFormat') || 'SD' : 'SD';
-    t.numGroups = Number(v('numGroups')) || 0; t.groupSize = Number(v('groupSize')) || 4; t.bestThirds = Number(v('bestThirds')) || 0;
+    t.numGroups = Number(v('numGroups')) || 0; t.grpDraw = v('grpDraw') || ''; t.groupSize = Number(v('groupSize')) || 4; t.bestThirds = Number(v('bestThirds')) || 0;
   }
   if (t.stage !== 'setup' && t.matches.length) E.planSchedule(t);
 }
@@ -794,7 +798,7 @@ function viewNew() {
 function entryHint(t) {
   const ex = t.entryMode === 'double' ? 'Ali &amp; Abu, Farmasi' : 'Ali, Farmasi';
   const hc = t.hcMode === 'manual' ? ' (2)' : E.HC_SCHEMES[t.hcMode] ? (t.hcMode === 'kroni' ? ' (Lion W)' : ' (Naga)') : '';
-  return `Satu ${t.entryMode === 'double' ? 'pasangan' : 'nama'} setiap baris, cth. <i>${ex}${hc}</i>`;
+  return `Satu ${t.entryMode === 'double' ? 'pasangan' : 'nama'} setiap baris, cth. <i>${ex}${hc}</i>. Senarai WhatsApp bernombor boleh ditampal terus; <i>Ali -5</i> = HC single 5 (tahap diisi automatik).`;
 }
 
 // Paparan peserta (bukan admin): senarai sahaja
@@ -848,11 +852,11 @@ function viewSetupCore(t, part = 'tetapan') {
         <label>Senarai individu (${t.individuals.length})</label>
         <p class="muted small" style="margin:0 0 4px">Nama dalam kotak ini ialah senarai rasmi dan dikira ✅ disahkan.</p>
         <textarea id="ind">${esc(t.individuals.map(x => x.name + (x.unit ? ', ' + x.unit : '') + (E.lvScheme(t) && E.levelOf(t, x.name) && E.levelInfo(t, E.levelOf(t, x.name)) ? ` (${E.levelInfo(t, E.levelOf(t, x.name))[1]})` : x.lv ? ` (${x.lv})` : '')).join('\n'))}</textarea>
-        <div class="row" style="margin-top:10px"><button type="button" class="pill-btn light" id="saveP">Simpan senarai</button>
+        <div class="row" style="margin-top:10px;gap:6px"><button type="button" class="pill-btn light" id="saveP">Simpan senarai</button><button type="button" class="pill-btn light" id="takePrev">📥 Ambil nama dari pertandingan lepas</button>
           ${mixer ? '' : `<button type="button" class="pill-btn orange" id="undi"><span class="dot"></span>Undi ${unit.toLowerCase()}</button>`}</div>` : `
         <p class="muted small">${entryHint(t)}</p>
         <textarea id="people">${esc(t.participants.map(p => p.name + (p.unit ? ', ' + p.unit : '') + (t.hcMode === 'manual' && p.hc ? ` (${p.hc})` : '') + (E.HC_SCHEMES[t.hcMode] && !p.name.includes(' & ') && E.levelOf(t, p.name) ? ` (${E.levelInfo(t, E.levelOf(t, p.name))[1]})` : '')).join('\n'))}</textarea>
-        <div class="row" style="margin-top:10px"><button type="button" class="pill-btn light" id="saveP">Simpan senarai</button></div>`}
+        <div class="row" style="margin-top:10px;gap:6px"><button type="button" class="pill-btn light" id="saveP">Simpan senarai</button><button type="button" class="pill-btn light" id="takePrev">📥 Ambil nama dari pertandingan lepas</button></div>`}
       ${!locked && isTest ? `<div class="test-seed"><button type="button" class="pill-btn small seed" id="seed24">👥 Isi 24 peserta (UJIAN)</button>
         <span class="muted small">${t.entryMode === 'single' ? '24 pemain' : t.entryMode === 'double' ? '12 pasangan' : '24 individu sedia untuk diundi'}</span></div>` : ''}
       ${!locked && t.format !== 'ko' && !mixer ? `<details class="fold sub"><summary>Import kumpulan yang telah diundi</summary>
@@ -960,8 +964,9 @@ function viewSetupCore(t, part = 'tetapan') {
   if (upNow) upNow.onclick = async () => { try { await store.upload(t.id); toast('Dipindah ke awan'); render(); } catch (err) { toast(err.message, 4000); } };
   const readEntries = () => {
     if (locked || !document.getElementById(draw ? 'ind' : 'people')) return;
-    if (draw) E.setIndividualsFromLines(t, document.getElementById('ind').value.split('\n'));
-    else E.setParticipantsFromLines(t, document.getElementById('people').value.split('\n'));
+    const r = draw ? E.setIndividualsFromLines(t, document.getElementById('ind').value.split('\n'))
+      : E.setParticipantsFromLines(t, document.getElementById('people').value.split('\n'));
+    if (r && r.hcOn) setTimeout(() => toast(`Handicap dihidupkan (tahap KSAS) — ${r.hcN} nama ada nilai HC`, 4000), 400);
   };
   const readRenames = () => {
     $app.querySelectorAll('[data-pn]').forEach(i => { const p = E.pobj(t, i.dataset.pn); if (p && i.value.trim()) p.name = i.value.trim(); });
@@ -971,6 +976,12 @@ function viewSetupCore(t, part = 'tetapan') {
   if (el) el.onclick = () => { const d = document.querySelector('details[data-fold=add]'); if (d) d.open = true; const ta = document.getElementById('ind') || document.getElementById('people'); if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => ta.focus(), 300); } };
   const saveP = document.getElementById('saveP');
   if (saveP) saveP.onclick = () => { readRenames(); readEntries(); save(t); toast('Disimpan'); render(); };
+  const tpB = document.getElementById('takePrev');
+  if (tpB) tpB.onclick = () => { readRenames(); readEntries(); takePrevNames(t, pick => {
+    const ta = document.getElementById(draw ? 'ind' : 'people'); if (!ta) return;
+    ta.value = ta.value.replace(/\s+$/, '') + (ta.value.trim() ? '\n' : '') + pick.join('\n');
+    readEntries(); save(t); render();
+  }); };
   const undi = document.getElementById('undi');
   if (undi) undi.onclick = () => {
     readEntries();
@@ -1971,6 +1982,7 @@ function rulesOf(t) {
   else if (t.format === 'ko') rules.push(`Kalah mati sahaja: ${kf}.`);
   else {
     rules.push(`Format perlawanan - peringkat kumpulan: ${gf}; kalah mati: ${kf}.`);
+    if (t.grpDraw === 'lv') rules.push('Undian kumpulan imbang ikut tahap: peserta disusun dari tahap tertinggi; setiap pusingan undian memberi seorang kepada setiap kumpulan, dan yang lebih kuat diletak ke kumpulan yang jumlah tahapnya paling rendah, supaya kekuatan semua kumpulan hampir sama.');
     rules.push(t.koMode !== 'U' && E.canMirror(t) && t.groups.length > 2
       ? 'Kalah mati (bracket cermin): johan setiap kumpulan menentang naib johan kumpulan cermin (A1 lwn naib johan kumpulan terakhir, B1 lwn kumpulan kedua terakhir, dan seterusnya). Johan kumpulan berselang-seli: A, C, E… di separuh atas dan B, D, F… di separuh bawah, jadi A1 dan B1 hanya boleh bertemu di final. Johan dan naib johan dari kumpulan yang sama sentiasa berada di separuh bracket berbeza.'
       : koRuleText(t));
@@ -2121,6 +2133,49 @@ function rosterOf(t) {
   regs.forEach(r => { if (!have.has(key(regName(r))) && !have.has(key(r.name))) out.push({ ...r, rid: r.id }); });
   return out;
 }
+// Tahap dari pertandingan lepas (skim sama, terbaharu dahulu) bagi nama yang belum bertahap
+function prevLevelFill(t) {
+  const sc = E.lvScheme(t); if (!sc) return [];
+  const src = store.list().filter(x => x.id !== t.id && E.lvScheme(x) === sc && x.levels && Object.keys(x.levels).length);
+  return personsOf(t).filter(n => !E.levelOf(t, n)).map(n => { const x = src.find(x => E.levelOf(x, n)); return x ? [n, E.levelOf(x, n)] : null; }).filter(Boolean);
+}
+// 📥 Ambil nama dari pertandingan lepas: pilih pertandingan → tanda nama (yang sudah ada dilangkau)
+function takePrevNames(t, onAdd) {
+  const md = document.getElementById('modal'), key = s => String(s || '').trim().toLowerCase();
+  const have = new Set(personsOf(t).concat(t.participants.map(p => p.name)).map(key));
+  const namesOf = x => { const pairs = t.entryMode === 'double' && !E.usesDraw(t) && x.entryMode === 'double' && !E.usesDraw(x);
+    return [...new Set(pairs ? x.participants.map(p => p.name) : (x.individuals && x.individuals.length ? x.individuals.map(i => i.name) : x.participants.flatMap(p => p.members && p.members.length ? p.members : [p.name])))].filter(Boolean); };
+  const src = store.list().filter(x => x.id !== t.id && namesOf(x).length);
+  if (!src.length) return toast('Tiada pertandingan lepas dengan senarai nama');
+  const lvTxt = (x, n) => { const c = E.levelOf(x, n), L = c && E.levelInfo(x, c); return L ? L[1] : ''; };
+  const step2 = x => {
+    const ns = namesOf(x), fresh = ns.filter(n => !have.has(key(n)));
+    md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">📥 ${esc(x.name)}</h3><button class="pill-btn light small" id="tpX">✕</button></div>
+      <p class="muted small">${fresh.length} nama baharu${ns.length - fresh.length ? ` · ${ns.length - fresh.length} sudah ada (dilangkau)` : ''}. Tahap ikut pertandingan itu.</p>
+      <label class="check"><input type="checkbox" id="tpAll" checked> <span><b>Tanda semua</b></span></label>
+      <div style="max-height:50vh;overflow:auto;margin:6px 0">${fresh.map((n, i) => `<label class="check"><input type="checkbox" data-tp="${i}" checked> <span>${esc(n)}${lvTxt(x, n) ? ` <small class="muted">· ${esc(lvTxt(x, n))}</small>` : ''}</span></label>`).join('') || '<p class="muted">Semua nama sudah ada dalam senarai.</p>'}</div>
+      <div class="row" style="gap:6px"><button class="pill-btn light small" id="tpBack">← Pertandingan lain</button>${fresh.length ? '<button class="pill-btn orange small" id="tpOk"><span class="dot"></span>Tambah</button>' : ''}</div></div>`;
+    document.getElementById('tpX').onclick = () => { md.hidden = true; md.innerHTML = ''; };
+    document.getElementById('tpBack').onclick = step1;
+    document.getElementById('tpAll').onchange = e => md.querySelectorAll('[data-tp]').forEach(c => (c.checked = e.target.checked));
+    const ok = document.getElementById('tpOk');
+    if (ok) ok.onclick = () => {
+      const pick = [...md.querySelectorAll('[data-tp]:checked')].map(c => fresh[Number(c.dataset.tp)]);
+      if (!pick.length) return toast('Tiada nama ditanda');
+      const sc = E.lvScheme(t), same = sc && E.lvScheme(x) === sc;
+      if (same) pick.forEach(n => n.split(' & ').forEach(m => { const c = E.levelOf(x, m); if (c && !E.levelOf(t, m)) E.setLevel(t, m, c); }));
+      md.hidden = true; md.innerHTML = ''; onAdd(pick); toast(`${pick.length} nama ditambah`);
+    };
+  };
+  const step1 = () => {
+    md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">📥 Ambil nama dari pertandingan lepas</h3><button class="pill-btn light small" id="tpX">✕</button></div>
+      <div style="max-height:60vh;overflow:auto;margin-top:8px">${src.slice(0, 40).map((x, i) => `<button class="pill-btn light" data-tps="${i}" style="display:block;width:100%;text-align:left;margin:4px 0">${esc(x.name)}<br><small class="muted">${x.date ? fmtDate(x.date) + ' · ' : ''}${namesOf(x).length} nama</small></button>`).join('')}</div></div>`;
+    md.hidden = false;
+    document.getElementById('tpX').onclick = () => { md.hidden = true; md.innerHTML = ''; };
+    md.querySelectorAll('[data-tps]').forEach(b => (b.onclick = () => step2(src[Number(b.dataset.tps)])));
+  };
+  step1();
+}
 function levelsCard(t) {
   const S = E.HC_SCHEMES[E.lvScheme(t)]; if (!S) return '';
   const P = personsOf(t); if (!P.length) return '';
@@ -2130,6 +2185,7 @@ function levelsCard(t) {
   return `<details class="card fold" data-fold="lv" ${missing && admin ? 'open' : ''}><summary>🎚️ ${hcOn ? 'Tahap handicap' : 'Tahap pemain (imbang regu)'} · ${esc(S.name)}${missing ? ` <span class="role-chip">${missing} belum</span>` : ''}</summary>
     ${hcOn ? `<table class="lv-tab"><tr><th></th>${S.levels.map(l => `<th>${esc(l[1])}</th>`).join('')}</tr>${K.map(k => `<tr><td>${K.length > 1 ? (k === 'S' ? 'Single' : 'Double') : 'Mata'}</td>${S.levels.map(l => `<td>${k === 'S' ? l[2] : l[3]}</td>`).join('')}</tr>`).join('')}</table>` : ''}
     <p class="muted small">${hcOn ? (K.length > 1 ? `Pihak bernilai rendah mula dengan beza nilai. Double: jumlah dua ahli, maks. ${S.capD}.` : K[0] === 'S' ? 'Format perseorangan: pihak bernilai rendah mula dengan beza nilai.' : `Format regu: nilai dua ahli dijumlahkan; pasangan bernilai rendah mula dengan beza nilai, maks. ${S.capD}.`) : 'Tahap digunakan untuk mengimbangkan regu semasa undian (tiada mata handicap). Mod meja pantas menggunakannya serta-merta; jadual penuh perlu dijana semula selepas tahap diubah.'}</p>
+    ${admin && missing ? (() => { const n = prevLevelFill(t).length; return n ? `<button type="button" class="pill-btn light small" data-lvfill style="margin:6px 0">🔄 Isi ${n} tahap dari pertandingan lepas</button>` : ''; })() : ''}
     <div class="lv-list">${P.map(n => `<div class="lv-row"><span>${esc(n)}</span>${admin ? `<select data-lvn="${esc(n)}">${opt({ '': '— tahap —', ...Object.fromEntries(S.levels.map(l => [l[0], hcOn ? `${l[1]} (${K.length > 1 ? `S${l[2]} · D${l[3]}` : K[0] === 'S' ? l[2] : l[3]})` : l[1]])) }, E.levelOf(t, n))}</select>` : chip(E.levelOf(t, n))}</div>`).join('')}</div></details>`;
 }
 // ---------- Pautan kongsi ----------
@@ -2609,6 +2665,7 @@ function viewPemain(t) {
     const ent = document.getElementById('entries');
     ent ? ent.insertAdjacentHTML('afterend', lc) : $app.insertAdjacentHTML('beforeend', lc);
     $app.querySelectorAll('[data-lvn]').forEach(sel => (sel.onchange = () => { E.setLevel(t, sel.dataset.lvn, sel.value); save(t); toast('Tahap disimpan'); }));
+    const lf = $app.querySelector('[data-lvfill]'); if (lf) lf.onclick = () => { const f = prevLevelFill(t); f.forEach(([n, c]) => E.setLevel(t, n, c)); save(t); toast(`${f.length} tahap diisi`); render(); };
     const d = $app.querySelector('details[data-fold=lv]'); if (d) d.ontoggle = () => {};
   }
   $app.insertAdjacentHTML('beforeend', `<details class="card fold" style="margin-top:14px"><summary>📜 Peraturan &amp; panduan peserta</summary>${rulesHtml(t)}</details>`);

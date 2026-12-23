@@ -71,6 +71,19 @@ export function migrate(t) {
   t.pool ||= '0'; t.poolMode ||= 'M'; t.koMode ||= (t.mirror === false ? 'U' : 'M');
   // nama individu sebelum undian: buang emoji yang tersalin dari WhatsApp
   if (Array.isArray(t.individuals) && !(t.participants || []).length) t.individuals.forEach(x => { if (x && typeof x.name === 'string') { const c = cleanLine(x.name); if (c) x.name = c; } });
+  // nama lama tersimpan bersama HC ("Ali -5"): asingkan nama dan tahap
+  {
+    const fix = n => { const h = typeof n === 'string' && n.match(HC_END); if (!h) return n; const nm = n.replace(HC_END, '').trim(); if (!nm) return n; fixed.push([nm, Number(h[1])]); return nm; };
+    const fixed = [];
+    (t.individuals || []).forEach(x => { if (x) x.name = fix(x.name); });
+    (t.participants || []).forEach(p => { if (!p) return; if (Array.isArray(p.members)) p.members = p.members.map(fix); if (typeof p.name === 'string' && HC_END.test(p.name)) p.name = p.members && p.members.length > 1 ? p.members.join(' & ') : fix(p.name); });
+    if (fixed.length) {
+      t.levels ||= {};
+      if (!t.hcMode || t.hcMode === 'off') { t.hcMode = 'ksas'; t.handicap = true; }
+      if (t.hcMode !== 'manual') fixed.forEach(([nm, v]) => { if (!levelOf(t, nm)) setLevel(t, nm, hcToLv(t, v)); });
+      else (t.participants || []).forEach(p => { const f = fixed.find(([nm]) => nm === p.name); if (f && !p.hc) p.hc = Math.min(5, f[1]); });
+    }
+  }
   t.bestThirds ??= 0; t.qualifyPerGroup ||= 2;
   if (!['B', 'C', 'X'].includes(t.venue)) t.venue = 'B';
   t.startTime ??= '21:00'; t.sessionMin ??= 30;
@@ -110,8 +123,19 @@ export const cleanLine = line => String(line || '').trim()
   .replace(/\s*(?:✅|☑️?|✔️?|✓)+\s*$/u, '')
   // emoji yang ikut tersalin dari WhatsApp (cth. 👏🏻): buang
   .replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, '').replace(/\s{2,}/g, ' ').trim();
+// "-3" pada baris sendiri: sambung ke nama sebelumnya
+export const joinHcLines = lines => lines.reduce((a, l) => { if (/^\s*-\s*\d{1,2}\s*$/.test(l) && a.length) a[a.length - 1] += ' ' + l.trim(); else a.push(l); return a; }, []);
+const HC_END = /(?:\s+-\s*|(?<=[A-Za-z)])-)(\d{1,2})\s*$/;
+// Nilai HC (mata handicap single) → kod tahap skim semasa
+export function hcToLv(t, n) {
+  const S = HC_SCHEMES[lvScheme(t)]; if (!S) return '';
+  const L = S.levels.slice().sort((a, b) => b[2] - a[2]);
+  return (L.find(l => l[2] === n) || L.find(l => l[2] <= n) || L[L.length - 1])[0];
+}
 export function parseEntry(line) {
-  let s = cleanLine(line), hc = 0, lv = '';
+  let s = cleanLine(line), hc = 0, lv = '', hcN = null;
+  const h = s.match(HC_END);
+  if (h) { hcN = Number(h[1]); s = s.replace(HC_END, '').trim(); }
   const m = s.match(/\((\d+)\)\s*$/);
   if (m) { hc = Math.min(5, Number(m[1])); s = s.replace(/\s*\(\d+\)\s*$/, ''); }
   const L = s.match(/\(([^()]*[A-Za-z][^()]*)\)\s*$/);
@@ -119,22 +143,36 @@ export function parseEntry(line) {
   const k = s.indexOf(',');
   const name = (k >= 0 ? s.slice(0, k) : s).trim().replace(/\s*(\/|&)\s*/g, ' & ');
   const unit = k >= 0 ? s.slice(k + 1).trim() : '';
-  return { name, unit, hc, lv };
+  return { name, unit, hc, lv, hcN };
 }
 
+// HC dari "Nama -5": hidupkan handicap (skim KSAS) jika tiada; manual → lajur HC; skim tahap → tahap ikut nilai single
+function takeHc(t, es) {
+  if (!es.some(e => e.hcN != null)) return false;
+  let on = false;
+  if (!t.hcMode || t.hcMode === 'off') { t.hcMode = 'ksas'; t.handicap = true; on = true; }
+  es.forEach(e => { if (e.hcN == null) return;
+    if (t.hcMode === 'manual') e.hc = Math.min(5, e.hcN);
+    else { const c = hcToLv(t, e.hcN); if (c) e.name.split(' & ').forEach(n => setLevel(t, n, c)); } });
+  return on;
+}
 export function setParticipantsFromLines(t, lines) {
   const old = Object.fromEntries(t.participants.map(p => [p.name, p.id]));
-  const es = lines.map(s => s.trim()).filter(Boolean).map(parseEntry).filter(e => e.name);
+  const es = joinHcLines(lines.map(s => s.trim()).filter(Boolean)).map(parseEntry).filter(e => e.name);
+  const on = takeHc(t, es);
   t.participants = es.map(e => ({ id: old[e.name] || uid(), name: e.name, unit: e.unit, hc: e.hc, members: e.name.split(' & ') }));
   es.forEach(e => takeLevel(t, e));
+  return { hcOn: on, hcN: es.filter(e => e.hcN != null).length };
 }
 export const setParticipants = setParticipantsFromLines;
 
 export function setIndividualsFromLines(t, lines) {
-  const es = lines.map(s => s.trim()).filter(Boolean).map(parseEntry).filter(e => e.name);
+  const es = joinHcLines(lines.map(s => s.trim()).filter(Boolean)).map(parseEntry).filter(e => e.name);
+  const on = takeHc(t, es);
   const old = Object.fromEntries((t.individuals || []).map(x => [x.name, x.id]));
   t.individuals = es.map(e => ({ id: old[e.name] || uid(), name: e.name, unit: e.unit, ...(e.lv ? { lv: e.lv } : {}) }));
   es.forEach(e => takeLevel(t, e));
+  return { hcOn: on, hcN: es.filter(e => e.hcN != null).length };
 }
 
 // Undian regu/trio: kocok, potong ikut turutan (kad 1–3 = Trio 1 …)
@@ -269,7 +307,33 @@ export function groupCount(t) {
 }
 
 // Cabutan: kocok, agih seperti membahagi kad A, B, C … kembali ke A
+// Kekuatan peserta untuk undian imbang: jumlah nilai single tahap setiap ahli (atau HC manual)
+export function strengthOf(t, p) {
+  if ((t.hcMode === 'ksas' || t.hcMode === 'kroni') && t.levels) {
+    const ns = p.members && p.members.length ? p.members : [p.name];
+    return ns.reduce((a, n) => a + (lvVal(t, n, 'S') || 0), 0);
+  }
+  return Number(p.hc) || 0;
+}
+// Undian imbang ikut tahap: disusun dari terkuat; setiap pusingan beri seorang kepada setiap kumpulan,
+// yang lebih kuat ke kumpulan berjumlah paling rendah. Kedudukan dalam kumpulan dirawak selepas itu.
+function drawGroupsLv(t) {
+  const G = groupCount(t), P = shuffle(t.participants.slice());
+  const st = new Map(P.map(p => [p.id, strengthOf(t, p)]));
+  const ids = P.sort((a, b) => st.get(b.id) - st.get(a.id)).map(p => p.id);
+  const groups = Array.from({ length: G }, (_, i) => ({ name: GN[i], members: [] })), tot = Array(G).fill(0), tier = {}, order = [];
+  for (let r = 0; r * G < ids.length; r++) {
+    const left = Math.min(G, ids.length - r * G);
+    const gs = shuffle([...Array(left).keys()]).sort((a, b) => tot[a] - tot[b]), perm = [];
+    for (let j = 0; j < left; j++) { const id = ids[r * G + j], gi = gs[j]; groups[gi].members.push(id); tot[gi] += st.get(id); tier[id] = r; perm.push(gi); }
+    order.push(perm);
+  }
+  groups.forEach(g => (g.members = shuffle(g.members)));
+  t.drawOrder = { ...(t.drawOrder || {}), groups: order, tier };
+  setGroups(t, groups);
+}
 export function drawGroups(t) {
+  if (t.grpDraw === 'lv') return drawGroupsLv(t);
   const ids = shuffle(t.participants.map(p => p.id));
   const G = groupCount(t);
   const groups = Array.from({ length: G }, (_, i) => ({ name: GN[i], members: [] })), order = [];
@@ -280,7 +344,7 @@ export function drawGroups(t) {
     perm.forEach((gi, j) => groups[gi].members.push(ids[r * G + j]));
     order.push(perm);
   }
-  t.drawOrder = { ...(t.drawOrder || {}), groups: order };
+  t.drawOrder = { ...(t.drawOrder || {}), groups: order, tier: undefined };
   setGroups(t, groups);
 }
 
