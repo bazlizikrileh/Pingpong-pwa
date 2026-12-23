@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.71.0';
+const VERSION = '3.72.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -1602,6 +1602,80 @@ async function scheduleImage(t) {
   md.onclick = ev => { if (ev.target === md || ev.target.id === 'sjX') { md.hidden = true; md.innerHTML = ''; } };
   const sh = document.getElementById('sjSh'); if (sh) sh.onclick = () => navigator.share({ files: [file], title: t.name, text: `Jadual · ${t.name}\n${appUrl(`t/${t.id}/langsung`)}` }).catch(() => {});
 }
+// 📷 Gambar carta kalah mati / pool (PNG 1080 px untuk WhatsApp)
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-bimg]'); if (!b || !_cur) return;
+  e.preventDefault(); const t = load(_cur); if (t) bracketImage(t, b.dataset.bimg);
+});
+async function bracketImage(t, br = 'ko') {
+  const md = document.getElementById('modal');
+  md.innerHTML = '<div class="sheet"><p class="muted">Menyediakan gambar…</p></div>'; md.hidden = false;
+  try { await document.fonts.ready; } catch {}
+  const logos = await Promise.all(clubOf(t).logos.map(src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; })));
+  const ms = t.matches.filter(m => m.bracket === br), R = Math.max(0, ...ms.map(m => m.round));
+  const p3 = br === 'ko' ? t.matches.find(m => m.bracket === 'p3') : null;
+  const n1 = ms.filter(m => m.round === 1).length || 1;
+  const W = 1080, F = 'Outfit, system-ui, sans-serif', BH = 96, GAP = 22, top = 250;
+  const fin = ms.find(m => m.round === R), champ = fin && fin.status === 'done' && fin.winner;
+  const H = top + n1 * (BH + GAP) + (p3 ? BH + 90 : 0) + (champ ? 120 : 0) + 90;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const fitF = (s, w, size, wt = 700) => { let z = size; c.font = `${wt} ${z}px ${F}`; while (z > 14 && c.measureText(s).width > w) { z--; c.font = `${wt} ${z}px ${F}`; } return s; };
+  c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#0f1d3a'; c.fillRect(0, 0, W, 180); c.fillStyle = '#ff7a1a'; c.fillRect(0, 180, W, 6);
+  let lx = 30;
+  for (const lg of logos.filter(Boolean)) { c.fillStyle = '#fff'; rr(lx, 30, 120, 120, 16); c.fill(); const k = Math.min(104 / lg.width, 104 / lg.height); c.drawImage(lg, lx + (120 - lg.width * k) / 2, 30 + (120 - lg.height * k) / 2, lg.width * k, lg.height * k); lx += 134; }
+  const tx = lx + 12;
+  c.fillStyle = '#fff'; c.font = `800 44px ${F}`; c.fillText(br === 'pool' ? 'Carta Pool Kalah' : 'Carta Kalah Mati', tx, 78);
+  fitF(t.name, W - tx - 30, 28, 600); c.fillText(t.name, tx, 118);
+  c.font = `400 21px ${F}`; c.fillStyle = '#c9d3e6'; c.fillText([t.date ? fmtDate(t.date) : '', E.fmtFor(t, 'ko').label].filter(Boolean).join(' · '), tx, 154);
+  const colW = (W - 60 - (R - 1) * 26) / Math.max(1, R), X = r => 30 + (r - 1) * (colW + 26);
+  const Y = {};
+  ms.filter(m => m.round === 1).sort((a, b) => a.slot - b.slot).forEach((m, i) => (Y[m.id] = top + i * (BH + GAP)));
+  for (let r = 2; r <= R; r++) ms.filter(m => m.round === r).forEach(m => {
+    const f = ms.filter(x => x.round === r - 1 && (x.slot === m.slot * 2 || x.slot === m.slot * 2 + 1)).map(x => Y[x.id]).filter(v => v != null);
+    Y[m.id] = f.length ? f.reduce((a, b) => a + b, 0) / f.length : top;
+  });
+  for (let r = 1; r <= R; r++) { c.fillStyle = '#0f1d3a'; fitF(E.roundName(t, br === 'pool' ? 'pool' : 'ko', r), colW, 22, 800); c.fillText(E.roundName(t, br === 'pool' ? 'pool' : 'ko', r), X(r), top - 18); }
+  const box = (m, x, y, w) => {
+    const r = E.evaluateMatch(t, m), sc = m.status === 'done' ? E.tieScore(t, r) : null;
+    // garis penghubung ke pusingan seterusnya
+    c.fillStyle = '#fff'; rr(x, y, w, BH, 12); c.fill(); c.strokeStyle = '#d6dae3'; c.lineWidth = 2; rr(x, y, w, BH, 12); c.stroke();
+    ['a', 'b'].forEach((k, i) => {
+      const id = m[k], win = m.status === 'done' && m.winner && m.winner === id, ry = y + 22 + i * 40;
+      if (win) { c.fillStyle = '#dcfce7'; rr(x + 4, ry - 14, w - 8, 38, 9); c.fill(); }
+      const nm = id === 'BYE' ? 'BYE' : id ? E.pname(t, id) : sideTxt(t, m, k);
+      c.fillStyle = id ? '#1b2236' : '#8a8f99'; fitF(nm, w - (sc ? 110 : 70), 22, win ? 800 : 600); c.fillText(nm, x + 58, ry + 12);
+      if (sc) { c.font = `800 24px ${F}`; c.textAlign = 'right'; c.fillStyle = win ? '#15803d' : '#5b6375'; c.fillText(String(sc[i]), x + w - 16, ry + 12); c.textAlign = 'left'; }
+    });
+    c.fillStyle = '#e8edf7'; rr(x + 8, y + 32, 42, 32, 8); c.fill(); c.fillStyle = '#1d4ed8'; c.font = `800 16px ${F}`; c.textAlign = 'center'; c.fillText(E.matchCode(m) || '', x + 29, y + 54); c.textAlign = 'left';
+  };
+  // penghubung
+  c.strokeStyle = '#b6bdcc'; c.lineWidth = 3;
+  for (let r = 2; r <= R; r++) ms.filter(m => m.round === r).forEach(m => {
+    ms.filter(x => x.round === r - 1 && (x.slot === m.slot * 2 || x.slot === m.slot * 2 + 1)).forEach(x => {
+      const x1 = X(r - 1) + colW, y1 = Y[x.id] + BH / 2, x2 = X(r), y2 = Y[m.id] + BH / 2, mx = (x1 + x2) / 2;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(mx, y1); c.lineTo(mx, y2); c.lineTo(x2, y2); c.stroke();
+    });
+  });
+  ms.forEach(m => box(m, X(m.round), Y[m.id], colW));
+  let y = top + n1 * (BH + GAP) + 10;
+  if (p3) { c.fillStyle = '#0f1d3a'; c.font = `800 22px ${F}`; c.fillText('Tempat Ketiga', X(R), y + 18); box(p3, X(R), y + 34, colW); y += BH + 90; }
+  if (champ) {
+    c.fillStyle = '#0f1d3a'; rr(30, y, W - 60, 96, 18); c.fill();
+    c.fillStyle = '#ffb02e'; c.font = `800 26px ${F}`; c.fillText('🏆 JOHAN', 60, y + 58);
+    c.fillStyle = '#fff'; fitF(E.pname(t, champ), W - 300, 38, 800); c.fillText(E.pname(t, champ), 240, y + 62); y += 120;
+  }
+  c.fillStyle = '#8a8f99'; c.font = `400 17px ${F}`; c.fillText('Dijana oleh Pingpong Portal · ' + appUrl(`t/${t.id}`).replace(/^https?:\/\//, ''), 30, H - 26);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const file = new File([blob], `carta-${(t.name || 'pertandingan').replace(/[^\w-]+/g, '-').slice(0, 40)}.png`, { type: 'image/png' }), url = URL.createObjectURL(blob);
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  md.innerHTML = `<div class="sheet"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">📷 Gambar carta</h3><button class="pill-btn light small" id="bcX">✕</button></div>
+    <img src="${url}" alt="Gambar carta" style="width:100%;border-radius:12px;margin-top:10px">
+    <div class="row" style="gap:6px;margin-top:10px">${canShare ? '<button class="pill-btn small" style="background:#25d366;color:#fff" id="bcSh">📲 Kongsi ke WhatsApp</button>' : ''}<a class="pill-btn light small" href="${url}" download="${file.name}">⬇️ Muat turun</a></div></div>`;
+  md.onclick = ev => { if (ev.target === md || ev.target.id === 'bcX') { md.hidden = true; md.innerHTML = ''; } };
+  const sh = document.getElementById('bcSh'); if (sh) sh.onclick = () => navigator.share({ files: [file], title: t.name, text: `Carta · ${t.name}` }).catch(() => {});
+}
 // 🖼️ Gambar keputusan undian (trio/regu + kumpulan) untuk dikongsi ke group WhatsApp
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-dimg]'); if (!b || !_cur) return;
@@ -1790,8 +1864,7 @@ function viewBrackets(t) {
     return;
   }
   $app.innerHTML = `${section('Kalah mati', 'Carta Kalah Mati')}
-    <div class="row noprint" style="margin-bottom:10px"><button class="pill-btn" data-play="ko"><span class="dot"></span>▶ Tonton undian</button>
-</div>
+    <div class="row noprint" style="margin-bottom:10px;gap:6px"><button class="pill-btn" data-play="ko"><span class="dot"></span>▶ Tonton undian</button><button class="pill-btn" data-bimg="ko" style="background:#25d366;color:#fff"><span class="dot"></span>📷 Gambar carta</button></div>
     ${!E.groupStageComplete(t) ? `<div class="notice small">⚡ Carta cermin dijana bersama jadual kumpulan. Nama diisi sebaik kedudukan kumpulan <b>pasti</b> (tiada keputusan baki yang boleh mengubahnya), jadi perlawanan kalah mati boleh bermula sebelum semua kumpulan tamat.</div>` : ''}
     <div class="card">${bracketHtml(t, 'ko')}${thirdBox(t)}</div>
     <p class="muted small">Ketik perlawanan untuk isi markah. Label A1, H2 = asal kumpulan (kedudukan pasti).</p>
@@ -1826,7 +1899,7 @@ function viewPool(t) {
     return;
   }
   $app.innerHTML = `${section('Pool kalah', 'Carta Pool Kalah')}
-    <div class="row noprint" style="margin-bottom:10px"><button class="pill-btn" data-play="pool"><span class="dot"></span>▶ Tonton undian</button></div>
+    <div class="row noprint" style="margin-bottom:10px;gap:6px"><button class="pill-btn" data-play="pool"><span class="dot"></span>▶ Tonton undian</button><button class="pill-btn" data-bimg="pool" style="background:#25d366;color:#fff"><span class="dot"></span>📷 Gambar carta</button></div>
     <div class="card">${bracketHtml(t, 'pool')}</div><p class="muted small">Ketik perlawanan untuk isi markah. Label A3, H4 = asal kumpulan.</p>`;
   $app.querySelector('[data-play]').onclick = () => playBracketDraw(t, 'pool');
 }
