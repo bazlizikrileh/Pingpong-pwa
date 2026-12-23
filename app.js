@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.74.0';
+const VERSION = '3.75.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -931,7 +931,7 @@ function viewSetupCore(t, part = 'tetapan') {
   const hc = document.getElementById('hideChk');
   if (hc) hc.onchange = () => { t.hidden = hc.checked; save(t); toast(hc.checked ? '🙈 Disembunyikan dari senarai awam' : '👁 Dipaparkan dalam senarai awam'); };
   if (f) wireForm(f);
-  if (f) f.onsubmit = async e => { e.preventDefault(); const was = t.entryMode; readSettings(f, t); await readLogo(f, t); const msg = E.switchEntry(t, was); save(t); toast(msg || 'Tetapan disimpan', msg ? 6000 : 2600); render(); };
+  if (f) f.onsubmit = async e => { e.preventDefault(); const was = t.entryMode; readSettings(f, t); await readLogo(f, t); await takePendingExtras(t); const msg = E.switchEntry(t, was); save(t); toast(msg || 'Tetapan disimpan', msg ? 6000 : 2600); render(); };
   if (!locked && f) ['entryMode', 'teamSize'].forEach(n => f[n] && f[n].addEventListener('change', () => {
     const was = t.entryMode, wasSz = t.teamSize; readSettings(f, t);
     const msg = E.switchEntry(t, was, wasSz); save(t); if (msg) toast(msg, 6000); render();
@@ -2931,7 +2931,8 @@ function extrasCard(t) {
     ${sp.length ? `<div class="sp-list">${sp.map((x, i) => `<div class="sp-item">${x.logo ? `<img src="${x.logo}" alt="">` : ''}<span>${esc(x.name)}</span><button type="button" class="pill-btn light small" data-spdel="${i}">✕</button></div>`).join('')}</div>` : '<p class="muted small">Belum ada penaja.</p>'}
     <div class="grid2"><div><label>Nama penaja</label><input id="spName" maxlength="40" placeholder="cth. Klinik Pergigian ABC"></div>
       <div><label>Logo (pilihan)</label><input id="spLogo" type="file" accept="image/*"></div></div>
-    <button type="button" class="pill-btn light small" id="spAdd" style="margin-top:8px">➕ Tambah penaja</button>
+    <button type="button" class="pill-btn light small" id="spAdd" style="margin-top:8px">💾 Simpan penaja</button>
+    <p class="muted small" style="margin:4px 0 0">Penaja yang diisi juga disimpan bila anda tekan <b>Simpan tetapan</b>.</p>
     <div class="rule" style="margin:16px 0 10px"></div>
     <div class="section-title" style="margin-top:0">📎 Lampiran</div>
     <p class="muted small" style="margin-top:0">Pautan kepada kertas kerja, peraturan, peta lokasi dan sebagainya (contoh pautan Google Drive yang dikongsi).</p>
@@ -2940,6 +2941,17 @@ function extrasCard(t) {
       <div><label>Pautan (https://…)</label><input id="atUrl" type="url" placeholder="https://drive.google.com/…"></div></div>
     <button type="button" class="pill-btn light small" id="atAdd" style="margin-top:8px">➕ Tambah lampiran</button>
   </details>`;
+}
+// Penaja / lampiran yang diisi tetapi belum ditekan ➕: ikut disimpan bersama "Simpan tetapan"
+async function takePendingExtras(t) {
+  const g = id => document.getElementById(id); if (!g('spName')) return;
+  const name = g('spName').value.trim(), f = g('spLogo').files[0];
+  if ((name || f) && (t.sponsors || []).length < 8) {
+    let logo = ''; try { if (f) logo = await shrinkLogo(f); } catch {}
+    t.sponsors = [...(t.sponsors || []), { name: name || 'Penaja', logo }]; if (t.sponsors.length === 1) t.sponsorOn = true;
+  }
+  const an = g('atName').value.trim(), au = g('atUrl').value.trim();
+  if (an && /^https:\/\/\S+$/i.test(au)) t.attachments = [...(t.attachments || []), { name: an, url: au }];
 }
 function wireExtras(t) {
   const g = id => document.getElementById(id);
