@@ -179,7 +179,7 @@ export async function saveTournament(t, opts = {}) {
   if (opts.created && myEmail() && !state.owners[t.id]) {
     try { await F.setDoc(F.doc(db, 'owners', t.id), { email: myEmail(), name: who }); state.owners[t.id] = { email: myEmail(), name: who }; } catch (e) { /* peraturan lama: abaikan */ }
   }
-  const meta = { name: t.name || '', clubId: t.clubId || '', stage: t.stage || '', date: t.date || '', regOpen: !!t.regOpen && t.stage === 'setup' && !(t.matches || []).length, updatedAt: F.serverTimestamp(), updatedBy: who };
+  const meta = { name: t.name || '', clubId: t.clubId || '', stage: t.stage || '', date: t.date || '', noPin: !!t.noPin, regOpen: !!t.regOpen && t.stage === 'setup' && !(t.matches || []).length, updatedAt: F.serverTimestamp(), updatedBy: who };
   await F.setDoc(F.doc(db, 'tournaments', t.id), { ...meta, data: JSON.stringify(t) });
 }
 export async function deleteTournament(id) { await init(); await F.deleteDoc(F.doc(db, 'tournaments', id)); }
