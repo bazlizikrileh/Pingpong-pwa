@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.73.0';
+const VERSION = '3.74.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -17,7 +17,7 @@ const hcKinds = t => (E.isTeam(t) ? [...new Set(E.rubberTypes(t))] : [t.entryMod
 const ENTRY_SHORT = { single: 'Perseorangan', double: 'Regu', double_draw: 'Regu diundi', mixer: 'Regu bertukar', team: 'Trio' };
 const UNIT = t => t.entryMode === 'single' || t.entryMode === 'mixer' ? 'Pemain' : t.entryMode === 'team' ? E.teamWord(t) : t.entryMode === 'double_draw' ? 'Regu' : 'Pasangan';
 const FORMAT = { group_ko: 'Kumpulan + kalah mati', rr: 'Liga (semua lawan semua)', ko: 'Kalah mati sahaja' };
-const POOL = { '0': 'Tiada pool kalah', '3': 'Tempat ke-3 sahaja', '34': 'Tempat ke-3 & ke-4' };
+const POOL = { '0': 'Tiada pool kalah', '3': 'Tempat ke-3 sahaja', '34': 'Tempat ke-3 & ke-4', L1: 'Yang kalah pusingan pertama' };
 const STAGE = { setup: 'Persediaan', group: 'Langsung', ko: 'Langsung', done: 'Tamat' };
 
 function toast(msg, ms = 2600) {
@@ -435,9 +435,9 @@ function renderHead(t, page) {
     </div>${sponsorStrip(t)}`;
   const pw = UNIT(t) === 'Pemain' ? 'Pemain' : UNIT(t);
   const tabs = [...(canAdmin(t) ? [['tetapan', '⚙️', 'Tetapan']] : []), ['pemain', '👥', UNIT(t)], ['langsung', '🟢', 'Langsung'], ['jadual', '📋', 'Jadual'],
-    ['kumpulan', '📊', E.isMixer(t) ? 'Individu' : t.format === 'rr' ? 'Liga' : 'Kumpulan'], ['keputusan', '📝', 'Keputusan']];
+    ...(t.format === 'ko' && !E.isMixer(t) ? [] : [['kumpulan', '📊', E.isMixer(t) ? 'Individu' : t.format === 'rr' ? 'Liga' : 'Kumpulan']]), ['keputusan', '📝', 'Keputusan']];
   if (t.format !== 'rr') tabs.push(['kalahmati', '⚔️', 'Knockout']);
-  if (t.format === 'group_ko' && t.pool && t.pool !== '0') tabs.push(['pool', '🥉', 'Pool']);
+  if ((t.format === 'group_ko' && t.pool && t.pool !== '0') || E.loserPool(t)) tabs.push(['pool', '🥉', 'Pool']);
   tabs.push(['laporan', '🖨️', 'Laporan']);
   const alias = { m: (t.matches.find(x => x.id === location.hash.split('/')[4]) || {}).stage === 'group' ? 'keputusan' : 'kalahmati', ranking: 'kalahmati', peraturan: 'pemain' };
   const cur = alias[page] || page;
@@ -682,9 +682,11 @@ function settingsFormAll(t, locked) {
         <div><label>Tempat ke-3 terbaik layak</label><select name="bestThirds" ${dis}>${opt({ 0: 'Tiada', 2: '2 terbaik', 4: '4 terbaik', 6: '6 terbaik', 8: '8 terbaik' }, t.bestThirds)}</select></div>
         <div><label>Undian kumpulan</label><select name="grpDraw" ${dis}>${opt({ '': 'Rawak', lv: 'Imbang ikut tahap' }, t.grpDraw || '')}</select></div>
         <div><label>Susunan kalah mati</label><select name="koMode">${opt({ M: 'Cermin (automatik)', U: 'Undian' }, t.koMode)}</select></div>
-        <div><label>Peserta pool kalah</label><select name="pool">${opt(POOL, t.pool)}</select></div>
-        <div><label>Susunan pool kalah</label><select name="poolMode">${opt({ M: 'Cermin (automatik)', U: 'Undian' }, t.poolMode)}</select></div>
       </div>
+    </div>
+    <div data-show="ko" class="grid2">
+      <div><label>Peserta pool kalah</label><select name="pool">${opt(POOL, t.pool)}</select></div>
+      <div><label>Susunan pool kalah</label><select name="poolMode">${opt({ M: 'Cermin / ikut carta (automatik)', U: 'Undian' }, t.poolMode)}</select></div>
     </div>
 
     <div class="section-title">Meja</div>
@@ -722,6 +724,7 @@ function wireForm(form) {
     { const gf = form.groupFormat; [...gf.options].forEach(o => { o.hidden = o.disabled = mx && !['3', '5', 'F3'].includes(o.value); }); if (mx && !['3', '5', 'F3'].includes(gf.value)) gf.value = '3'; }
     show('groups', f === 'group_ko' && !mx);
     show('ko', f !== 'rr' && !mx);
+    { const ok = f === 'ko' ? ['0', 'L1'] : ['0', '3', '34'], ps = form.pool; [...ps.options].forEach(o => { o.hidden = o.disabled = !ok.includes(o.value); }); if (!ok.includes(ps.value)) ps.value = '0'; }
     show('venueX', form.venue.value === 'X');
     { const own = form.clubId.value === 'sendiri'; show('clubX', form.clubId.value === 'lain' || own);
       form.querySelector('[data-label="clubN"]').textContent = own ? 'Nama penganjur (anda)' : 'Nama kelab / penganjur';
@@ -749,7 +752,8 @@ function readSettings(form, t) {
   t.hcMode = v('hcMode'); t.handicap = t.hcMode !== 'off';
   t.tieRule = v('tieRule') || 'draw';
   t.groupFormat = v('groupFormat'); t.koFormat = v('koFormat'); if (form.liveAuto) t.liveAuto = form.liveAuto.checked; if (form.splitKO) t.splitKO = form.splitKO.checked; if (form.pairWait) t.pairWait = form.pairWait.checked;
-  t.koMode = v('koMode'); t.pool = v('pool'); t.poolMode = v('poolMode');
+  t.koMode = v('koMode'); t.pool = v('pool') || '0'; t.poolMode = v('poolMode');
+  if ((t.format === 'ko') !== (t.pool === 'L1') && t.pool !== '0') t.pool = '0';
   t.rankRule = v('rankRule') || '';
   if (form.groupHalls) t.groupHalls = form.groupHalls.checked;
   if (form.thirdMatch) { const th = form.thirdMatch.checked; if (th !== !!t.thirdMatch) { if (t.rounds.ko) E.setThirdMatch(t, th); else t.thirdMatch = th; } }
@@ -1900,7 +1904,14 @@ function thirdBox(t, print) {
 }
 function viewPool(t) {
   if (!t.rounds.pool) {
-    const ready = t.pool !== '0' && t.rounds.ko && E.poolReady(t), early = ready && !E.groupStageComplete(t);
+    const ready = t.pool !== '0' && t.rounds.ko && E.poolReady(t), early = ready && !E.loserPool(t) && !E.groupStageComplete(t);
+    if (E.loserPool(t)) {
+      $app.innerHTML = `${section('Pool kalah', 'Carta Pool Kalah')}<div class="card"><p class="muted">${!t.rounds.ko ? 'Jana kalah mati dahulu.' : ready ? '✅ Pusingan pertama tamat. Yang kalah boleh diundi ke pool kalah.' : 'Pool kalah diundi selepas semua perlawanan pusingan pertama kalah mati tamat.'}</p>
+        ${ready && canAdmin(t) ? '<button class="pill-btn brand" id="genPool"><span class="dot"></span>🎲 Undi pool kalah</button>' : ''}</div>`;
+      const gp = document.getElementById('genPool');
+      if (gp) gp.onclick = () => { try { E.buildPool(t); save(t); viewPool(t); playBracketDraw(t, 'pool'); } catch (err) { toast(err.message); } };
+      return;
+    }
     $app.innerHTML = `${section('Pool kalah', 'Carta Pool Kalah')}<div class="card"><p class="muted">${t.pool === '0' ? 'Pool kalah tidak diadakan.'
       : early ? '✅ Semua peserta pool kalah sudah pasti kedudukannya walaupun ada perlawanan kumpulan yang belum tamat. Pool kalah boleh dijana sekarang.'
       : ready ? 'Peringkat kumpulan tamat. Pool kalah boleh dijana.' : 'Pool kalah dijana selepas kedudukan tempat ke-3' + (t.pool === '34' ? '/ke-4' : '') + ' setiap kumpulan pasti.'}</p>
@@ -1911,7 +1922,7 @@ function viewPool(t) {
   }
   $app.innerHTML = `${section('Pool kalah', 'Carta Pool Kalah')}
     <div class="row noprint" style="margin-bottom:10px;gap:6px"><button class="pill-btn" data-play="pool"><span class="dot"></span>▶ Tonton undian</button><button class="pill-btn" data-bimg="pool" style="background:#25d366;color:#fff"><span class="dot"></span>📷 Gambar carta</button></div>
-    <div class="card">${bracketHtml(t, 'pool')}</div><p class="muted small">Ketik perlawanan untuk isi markah. Label A3, H4 = asal kumpulan.</p>`;
+    <div class="card">${bracketHtml(t, 'pool')}</div><p class="muted small">Ketik perlawanan untuk isi markah.${E.loserPool(t) ? ' "Kalah G#" = pihak yang kalah dalam perlawanan itu (pusingan pertama kalah mati).' : ' Label A3, H4 = asal kumpulan.'}</p>`;
   $app.querySelector('[data-play]').onclick = () => playBracketDraw(t, 'pool');
 }
 
@@ -1979,7 +1990,11 @@ function rulesOf(t) {
     rules.push('Kedudukan individu ditentukan mengikut turutan: (1) jumlah mata, (2) beza set (set menang tolak set kalah), (3) beza skor (jumlah mata permainan dimenangi tolak dibolosi). Juara ialah pemain di tangga teratas selepas semua perlawanan selesai.');
     rules.push('Pengadil: pemain yang tidak bermain dalam sesi itu, secara bergilir. Pemain selebihnya berehat.');
   } else if (t.format === 'rr') rules.push('Format liga: setiap peserta bertemu semua peserta lain sekali. Juara ialah peserta di tangga teratas selepas semua perlawanan selesai.', `Format perlawanan: ${gf}.`);
-  else if (t.format === 'ko') rules.push(`Kalah mati sahaja: ${kf}.`);
+  else if (t.format === 'ko') {
+    rules.push(`Kalah mati sahaja: ${kf}. Kedudukan dalam carta diundi secara rawak; BYE (jika ada) diberi secara rawak di pusingan pertama.`);
+    if (E.loserPool(t)) rules.push(`Pool kalah: pihak yang kalah dalam pusingan pertama (bukan BYE) bermain kalah mati berasingan, format yang sama. ${t.poolMode === 'U' ? 'Kedudukan pool diundi selepas semua perlawanan pusingan pertama tamat.' : 'Kedudukan pool ikut susunan carta: yang kalah G1 menentang yang kalah perlawanan bersebelahan, dan seterusnya.'}`);
+    rules.push('Ranking akhir: pusingan terakhir yang dicapai dalam kalah mati utama' + (E.loserPool(t) ? ', kemudian pool kalah' : '') + '; pihak yang tersingkir di pusingan sama disusun ikut set dan mata.');
+  }
   else {
     rules.push(`Format perlawanan - peringkat kumpulan: ${gf}; kalah mati: ${kf}.`);
     if (t.grpDraw === 'lv') rules.push('Undian kumpulan imbang ikut tahap: peserta disusun dari tahap tertinggi; setiap pusingan undian memberi seorang kepada setiap kumpulan, dan yang lebih kuat diletak ke kumpulan yang jumlah tahapnya paling rendah, supaya kekuatan semua kumpulan hampir sama.');
@@ -1988,12 +2003,12 @@ function rulesOf(t) {
       : koRuleText(t));
     if (t.pool !== '0') rules.push(`Pool kalah: ${t.pool === '34' ? 'peserta tempat ketiga yang tidak layak ke kalah mati utama dan semua peserta tempat keempat' : 'peserta tempat ketiga yang tidak layak ke kalah mati utama'} bermain kalah mati berasingan menggunakan format kalah mati yang sama. BYE (jika ada) diberi kepada peserta terbaik.`);
   }
-  if (!E.isMixer(t)) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
+  if (!E.isMixer(t) && !(t.format === 'ko' && !E.isTeam(t))) rules.push(!E.isTeam(t) ? 'Menang: 3 mata. Kalah: 0 mata.'
     : t.tieFormat === 'SSD' ? `Pertemuan ${E.teamWord(t).toLowerCase()}: Single 1 + Single 2 + Double, ketiga-tiga dimainkan. Setiap ahli bermain sekali sahaja (dua pemain single, dua lagi double). Setiap perlawanan: menang 3 markah, seri (1-1) 1 markah, kalah 0. Pemenang pertemuan = jumlah markah tertinggi. ${t.tieRule === 'next' ? 'Jika markah sama: beza set, kemudian jumlah mata.' : 'Jika markah sama di peringkat kumpulan: seri.'} Kedudukan kumpulan: jumlah markah, kemudian beza set, kemudian bersemuka. Kalah mati: jika markah sama, penentu beza set, kemudian jumlah mata.`
     : `Pertemuan ${E.teamWord(t).toLowerCase()}: 1 perlawanan perseorangan + 1 perlawanan regu.${t.rankRule === 'sets' ? ` ${/^F/.test(t.groupFormat) ? 'Semua set dimainkan. ' : ''}Tiada sistem mata pertemuan: kedudukan kumpulan dikira daripada bilangan set menang/kalah dan mata menang/kalah.` : ' Menang 2-0: 3 mata. Seri 1-1: 1 mata. Kalah: 0 mata.'}${t.format !== 'rr' ? ' Kalah mati: jika seri 1-1, pemenang ditentukan oleh (1) jumlah set, (2) jumlah mata permainan; jika masih sama, satu set penentu (11 mata) dimainkan dan penganjur merekod pemenangnya.' : ''}`);
   if (!E.isMixer(t) && t.rankRule === 'sets' && t.groups.length) rules.push('Kedudukan kumpulan ditentukan mengikut turutan: (1) beza set (jumlah set menang tolak set kalah dalam semua pertemuan), (2) beza mata permainan, (3) keputusan bersemuka (pertemuan sesama pihak yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka).');
   if (E.thirdMatchOf(t) || (t.thirdMatch && t.format !== 'rr')) rules.push(`Tempat ketiga ditentukan melalui perlawanan antara dua pihak yang kalah di separuh akhir (${kf}), dimainkan sebelum perlawanan akhir.`);
-  if (!E.isMixer(t) && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
+  if (!E.isMixer(t) && t.format !== 'ko' && t.rankRule !== 'sets') rules.push('Jika mata sama, susunan ditentukan mengikut turutan: (1) beza menang-kalah bilangan perlawanan, (2) beza menang-kalah bilangan set, (3) keputusan bersemuka (pertemuan sesama peserta yang masih sama; jika tiga atau lebih, bilangan kemenangan sesama mereka), (4) beza menang-kalah bilangan mata permainan. Contoh: 5-2 (+3).');
   const HS = E.HC_SCHEMES[t.hcMode];
   if (t.hcMode === 'manual') rules.push('Handicap (mata mula): angka dalam kurungan ialah mata yang diberi kepada pihak lawan, maksimum 5. Mata mula = beza antara angka kedua-dua pihak. Pihak dengan angka lebih rendah mula dengan mata tersebut pada setiap game.');
   else if (HS) {
@@ -2692,7 +2707,7 @@ function infoHtml(t) {
       <tr><td>Acara</td><td>${esc(ENTRY[t.entryMode])}</td></tr>
       <tr><td>Format</td><td>${esc(E.isMixer(t) ? `Regu bertukar · ${E.lastSession(t)} sesi` : FORMAT[t.format])}</td></tr>
       <tr><td>Set</td><td>${esc(f[t.groupFormat].label)}${t.format === 'group_ko' ? ' · Kalah mati: ' + esc(f[t.koFormat].label) : ''}</td></tr>
-      ${t.format === 'group_ko' ? `<tr><td>Pool kalah</td><td>${esc(POOL[t.pool])}</td></tr>` : ''}
+      ${t.format === 'group_ko' || E.loserPool(t) ? `<tr><td>Pool kalah</td><td>${esc(POOL[t.pool])}</td></tr>` : ''}
     </table></div>
     <div class="section-title">📜 Peraturan</div>${rulesHtml(t)}`;
 }

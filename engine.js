@@ -274,7 +274,7 @@ export function recordScore(t, matchId, rubberSets, extra = {}) {
   m.winner = r.winner;
   const any = m.rubbers.some(x => x.sets.length);
   m.status = (r.complete && (r.winner || r.draw)) ? 'done' : any ? 'live' : 'pending';
-  if (m.stage !== 'group') propagate(t, m.bracket);
+  if (m.stage !== 'group') { propagate(t, m.bracket); if (m.bracket === 'ko' && m.round === 1 && t.rounds.pool) resolvePlaceholders(t); }
   else resolvePlaceholders(t);
   updateStage(t);
   return m;
@@ -505,7 +505,11 @@ export function koQualifiers(t) {
   return out;
 }
 
+// Pool kalah format kalah mati sahaja ('L1'): yang kalah pusingan pertama (perlawanan sebenar, bukan BYE)
+export const loserPool = t => t.format === 'ko' && t.pool === 'L1';
+const koR1 = t => t.matches.filter(m => m.bracket === 'ko' && m.round === 1 && m.status !== 'bye' && m.a !== 'BYE' && m.b !== 'BYE').sort((x, y) => x.slot - y.slot);
 export function poolEntrants(t) {
+  if (loserPool(t)) return koR1(t).filter(m => m.status === 'done' && m.winner).map(m => ({ id: m.winner === m.a ? m.b : m.a, g: m.id, tier: 0 }));
   if (t.pool === '0' || t.format !== 'group_ko') return [];
   const inKO = new Set(koQualifiers(t).map(x => x.id));
   const places = t.pool === '34' ? [3, 4] : [3];
@@ -564,6 +568,14 @@ export const poolMirror = t => {
   return t.format === 'group_ko' && t.pool !== '0' && t.poolMode !== 'U' && canMirror(t) && (t.pool === '3' ? full(3) : full(4));
 };
 export function poolSlots(t) {
+  if (loserPool(t)) {
+    if (t.poolMode !== 'U') {   // automatik: pemegang tempat "Kalah G#" ikut susunan carta
+      numberKO(t);
+      const L = koR1(t).map(m => `L:${matchCode(m)}:${m.id}`); if (L.length < 2) return null;
+      return bracketOrder(nextPow2(L.length)).map(k => L[k - 1] || 'BYE');
+    }
+    const e = poolEntrants(t); return e.length < 2 ? null : drawBracket(t, e);
+  }
   const G = t.groups, full = k => G.every(g => g.members.length >= k);
   const ent = poolMirror(t) ? [1, 2] : poolEntrants(t);
   if (ent.length < 2) return null;
@@ -583,7 +595,7 @@ export function buildBracket(t, bracket, slots) {
     for (let i = 0; i < count; i++) {
       const m = blankMatch(t, { stage: bracket, bracket, round: r, slot: i, a: null, b: null });
       if (r === 1) {
-        const isP = x => typeof x === 'string' && x.startsWith('P:');
+        const isP = x => typeof x === 'string' && (x.startsWith('P:') || x.startsWith('L:'));
         [['a', slots[2 * i]], ['b', slots[2 * i + 1]]].forEach(([s, v]) => { if (isP(v)) { m['src' + s.toUpperCase()] = v; m[s] = null; } else m[s] = v; });
       }
       list.push(m);
@@ -600,7 +612,7 @@ export function buildKO(t) {
   const slots = mainSlots(t);
   if (slots.filter(x => x !== 'BYE').length < 2) throw new Error('Perlu sekurang-kurangnya 2 peserta untuk kalah mati');
   buildBracket(t, 'ko', slots);
-  const ps = t.format === 'group_ko' ? poolSlots(t) : null;
+  const ps = t.format === 'group_ko' || (loserPool(t) && t.poolMode !== 'U') ? poolSlots(t) : null;
   if (ps) buildBracket(t, 'pool', ps); else { t.matches = t.matches.filter(m => m.bracket !== 'pool'); delete t.rounds.pool; }
   syncThird(t); numberKO(t); planSchedule(t); updateStage(t);
 }
@@ -824,14 +836,14 @@ export function finalRanking(t) {
     if (p3 && p3.winner && p3.winner !== 'BYE' && (p3.status === 'done' || p3.status === 'bye')) {
       addTier([p3.winner], 'Tempat ketiga'); if (p3.status === 'done') addTier([p3.winner === p3.a ? p3.b : p3.a], 'Tempat keempat');
     }
-    for (let r = R - 1; r >= 1; r--) {
+    for (let r = R - 1; r >= (b === 'ko' && loserPool(t) && t.rounds.pool ? 2 : 1); r--) {
       const ids = list.filter(m => m.round === r && m.status === 'done' && m.winner).map(m => (m.winner === m.a ? m.b : m.a));
       addTier(ids, pre + roundName(t, b, r).replace('Pool: ', ''));
     }
   };
   fromBracket('ko', '');
   fromBracket('pool', 'Pool: ');
-  addTier(t.participants.map(p => p.id), 'Peringkat kumpulan');
+  addTier(t.participants.map(p => p.id), t.format === 'ko' ? 'Pusingan pertama' : 'Peringkat kumpulan');
   const out = [];
   let n = 1;
   for (const tr of tiers) {
@@ -1014,6 +1026,7 @@ export function groupFixed(t, gName) {
 }
 export const placeholderLabel = src => {
   if (!src) return '';
+  if (src.startsWith('L:')) return 'Kalah ' + src.split(':')[1];
   const [, g, k] = src.split(':');
   return (['', 'Johan ', 'Naib ', 'Ke-3 ', 'Ke-4 '][+k] || `Ke-${k} `) + g;
 };
@@ -1023,7 +1036,9 @@ export function resolvePlaceholders(t) {
     for (const s of ['a', 'b']) {
       const src = m['src' + s.toUpperCase()];
       if (!src) continue;
-      const [, g, k] = src.split(':'), id = groupFixed(t, g)[+k] || null;
+      let id;
+      if (src.startsWith('L:')) { const f = t.matches.find(x => x.id === src.split(':')[2]); id = f && f.status === 'done' && f.winner ? (f.winner === f.a ? f.b : f.a) : null; }
+      else { const [, g, k] = src.split(':'); id = groupFixed(t, g)[+k] || null; }
       if (m[s] !== id) {
         m[s] = id; m.winner = null; m.status = 'pending'; m.override = null; m.lineup = null; m.lt = 0;
         m.rubbers.forEach(x => (x.sets = []));
@@ -1046,6 +1061,7 @@ export function earlyBracket(t) {
 }
 // Pool kalah (undian) boleh dijana awal bila semua peserta pool sudah pasti kedudukannya
 export function poolReady(t) {
+  if (loserPool(t)) { const r = koR1(t); return r.length >= 2 && r.every(m => m.status === 'done'); }
   if (t.format !== 'group_ko' || t.pool === '0') return false;
   if (groupStageComplete(t)) return true;
   if (Number(t.bestThirds)) return false;
