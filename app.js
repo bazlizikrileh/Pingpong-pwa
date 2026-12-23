@@ -5,7 +5,7 @@ import * as cloud from './cloud.js';
 import * as LV from './live.js';
 import * as PUSH from './push.js';
 
-const VERSION = '3.70.3';
+const VERSION = '3.71.0';
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
 const $head = document.getElementById('thead');
@@ -3030,15 +3030,26 @@ async function viewKadSkor(t) {
   const U = LV.umpirePlan(t), UT = LV.umpireTables(t);
   const c = clubOf(t), team = E.isTeam(t), base = appUrl(`t/${t.id}/m/`);
   const nmOf = (m, k) => m[k] ? E.pname(t, m[k]) : `${sideTxt(t, m, k)}: ____________`;
+  // trio/kuartet: susunan pemain kedua-dua pihak dalam kad skor yang sama (satu kertas setiap pertemuan)
+  const rT = E.rubberTypes(t), nS = rT.filter(x => x === 'S').length, sz = Number(t.teamSize) || 3;
+  const rCols = rT.map((x, i) => x === 'D' ? 'D' : nS > 1 ? 'S' + rT.slice(0, i + 1).filter(z => z === 'S').length : 'S');
+  const luSide = (m, k) => {
+    const id = m[k], P = (id && E.pobj(t, id)) || { members: [] }, mem = P.members.length ? P.members : Array(sz).fill(''), L = m.lineup || {};
+    const on = (n, i) => { if (!n) return false; const x = rT[i]; if (x === 'D') return [L[k + 'd1'], L[k + 'd2']].includes(n); const j = rT.slice(0, i + 1).filter(z => z === 'S').length; return L[k + (j === 1 ? 's' : 's' + j)] === n; };
+    return `<table class="ks-lu"><tr><th class="l">${esc(id ? E.pname(t, id) : sideTxt(t, m, k))}</th>${rCols.map(h => `<th>${h}</th>`).join('')}</tr>
+      ${mem.map(n => `<tr><td class="l">${n ? esc(n) : '<span class="lu-line w"></span>'}</td>${rCols.map((_, i) => `<td><span class="lu-box">${on(n, i) ? '✓' : ''}</span></td>`).join('')}</tr>`).join('')}</table>`;
+  };
+  const luBox = m => `<div class="ks-rub">Susunan pemain <small>(tandakan ✓ sebelum mula)</small></div><div class="ks-lu2">${luSide(m, 'a')}${luSide(m, 'b')}</div>`;
   const card = m => {
     const f = E.fmtFor(t, m.stage), cols = f.bo, h = !team && m.a && m.b ? E.handicapInfo(t, m.a, m.b) : null;
     const grid = (i) => { const [an, bn] = rubberNames(t, m, i); return `<table class="ks-grid"><tr><th></th>${Array.from({ length: cols }, (_, k) => `<th>Set ${k + 1}</th>`).join('')}</tr>
       <tr><td class="ks-n">${esc(team ? (an || (m.a ? E.pname(t, m.a) : sideTxt(t, m, 'a')) + ': ________________') : nmOf(m, 'a'))}</td>${'<td></td>'.repeat(cols)}</tr>
       <tr><td class="ks-n">${esc(team ? (bn || (m.b ? E.pname(t, m.b) : sideTxt(t, m, 'b')) + ': ________________') : nmOf(m, 'b'))}</td>${'<td></td>'.repeat(cols)}</tr></table>`; };
     return `<div class="ks-card">
-      <div class="ks-top"><div><b>${esc(t.name)}</b><br><span>${esc(c.short || '')} · ${esc(E.matchCode(m) || '')} · ${esc(E.stageLabel(t, m))}</span></div><img src="${K.qrDataURL(base + m.id, 120)}" alt=""></div>
+      <div class="ks-top"><div class="lu-code ks-code">${esc(E.matchCode(m) || '')}</div><div style="flex:1"><b>${esc(t.name)}</b><br><span>${esc([c.short, E.stageLabel(t, m)].filter(Boolean).join(' · '))}</span></div><img src="${K.qrDataURL(base + m.id, 120)}" alt=""></div>
       <div class="ks-vs"><b>${esc(m.a ? E.pname(t, m.a) : sideTxt(t, m, 'a'))}</b> <span>lwn</span> <b>${esc(m.b ? E.pname(t, m.b) : sideTxt(t, m, 'b'))}</b>${!m.a || !m.b ? ' <small class="muted">(isi nama bila diketahui)</small>' : ''}</div>
       <div class="ks-meta">${m.session ? `Sesi: <b>${m.session}</b> &nbsp; <b>${esc(tableTxt(t, m))}</b>${m.px ? '' : ' <small>(anggaran)</small>'} &nbsp; Masa: <b>${esc(E.sessionTime(t, m.session))}</b>${umpLine(t, m, U, UT) ? ` &nbsp; <b>${esc(umpLine(t, m, U, UT))}</b>` : ''}` : 'Meja: ______ &nbsp; Masa: ________'} &nbsp; Format: ${esc(f.label.replace(/ \(.*\)/, ''))}${h && h.n && !h.pending && !h.missing ? ` &nbsp; Handicap: <b>${esc(E.pname(t, h.to))}</b> mula ${h.n}-0` : ''}</div>
+      ${team ? luBox(m) : ''}
       ${m.rubbers.map((_, i) => `${team ? `<div class="ks-rub">${esc(E.rubberLabel(t, i))}</div>` : ''}${grid(i)}`).join('')}
       <div class="ks-foot"><span>Pemenang: ______________________</span><span>Tandatangan pengadil: ______________</span></div>
     </div>`;

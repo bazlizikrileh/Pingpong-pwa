@@ -970,3 +970,9 @@ body.tv .as-bar { display:none; }
   .ks-land .ks-note { font-size:13px; }
   .ks-land .ks-ko td { height:11mm; font-size:14px; }
 }
+
+.ks-code { font-size:20px; padding:2px 8px; margin-right:4px; }
+.ks-lu2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
+.ks-lu { width:100%; border-collapse:collapse; font-size:11px; } .ks-lu th, .ks-lu td { border:1px solid #111; padding:2px 4px; text-align:center; height:20px; }
+.ks-lu th.l, .ks-lu td.l { text-align:left; } .ks-lu th { background:#f1f5f9; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.ks-lu .lu-box { width:13px; height:13px; font-size:11px; line-height:12px; text-align:center; }
